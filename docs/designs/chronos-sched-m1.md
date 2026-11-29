@@ -595,9 +595,9 @@ Critical gaps flagged: **0**.
 - **ConnectRPC / Protobuf codegen** — deferred per D2 (`net/http` + JSON + SSE chosen for zero-codegen M1 DX).
 
 ### What already exists
-- [pkg/core/health.go](file:///Users/justinmafie/Documents/antigravity/chronos-sched/pkg/core/health.go) and [pkg/core/health_test.go](file:///Users/justinmafie/Documents/antigravity/chronos-sched/pkg/core/health_test.go) — initial healthcheck scaffold; keep passing during M1.
-- [.github/workflows/ci.yml](file:///Users/justinmafie/Documents/antigravity/chronos-sched/.github/workflows/ci.yml) — runs `go vet ./... && go test -race ./...` on Go 1.23; reuse and extend with `gofmt` check.
-- [docs/adr/000-template.md](file:///Users/justinmafie/Documents/antigravity/chronos-sched/docs/adr/000-template.md) — ADR template; use for `docs/adr/001-event-journal-sqlite-fencing.md`.
+- [pkg/core/health.go](../../pkg/core/health.go) and [pkg/core/health_test.go](../../pkg/core/health_test.go) — initial healthcheck scaffold; keep passing during M1.
+- [.github/workflows/ci.yml](../../.github/workflows/ci.yml) — runs `go vet ./... && go test -race ./...` on Go 1.23; reuse and extend with `gofmt` check.
+- [docs/adr/000-template.md](../adr/000-template.md) — ADR template; use for `docs/adr/001-event-journal-sqlite-fencing.md`.
 
 ### Worktree parallelization strategy
 

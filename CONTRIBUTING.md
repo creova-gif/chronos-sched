@@ -54,3 +54,7 @@ Record every non-trivial design choice in `docs/adr/` using [`docs/adr/000-templ
 
 - **Never commit secrets or sensitive data:** Do not commit `.env` files, API keys, tokens, credentials, or PII/PHI fixtures.
 - **Report vulnerabilities responsibly:** If you discover a security issue, please report it privately to the maintainers rather than opening a public issue.
+
+## Code of Conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
