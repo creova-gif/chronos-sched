@@ -35,7 +35,13 @@ func (c *Coordinator) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c.mu.Lock()
-	activeRuns := len(c.runs)
+	activeRuns := 0
+	for _, ar := range c.runs {
+		switch ar.state.Status {
+		case engine.RunStatusPending, engine.RunStatusRunning, engine.RunStatusPaused:
+			activeRuns++
+		}
+	}
 	workers := len(c.workers)
 	c.mu.Unlock()
 

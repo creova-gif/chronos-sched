@@ -142,3 +142,47 @@ func TestReadyz_HealthCheckerErrorReturns503(t *testing.T) {
 		t.Fatalf("expected error %q, got %q", "ping failed", resp.Error)
 	}
 }
+
+// TestReadyz_ActiveRunsCountsOnlyNonTerminal verifies that the /readyz
+// active_runs metric excludes terminal runs (COMPLETED, FAILED, CANCELLED)
+// that remain in the coordinator's in-memory run registry.
+func TestReadyz_ActiveRunsCountsOnlyNonTerminal(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "readyz.db")
+	st, err := sqlite.Open(dbPath)
+	if err != nil {
+		t.Fatalf("sqlite.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	coord := NewCoordinator(st, CoordinatorConfig{
+		LeaseTTL:   engine.DefaultLeaseTTL,
+		ReaperTick: engine.DefaultReaperTick,
+	})
+
+	coord.mu.Lock()
+	coord.runs["run-completed"] = &activeRun{state: &engine.RunState{Status: engine.RunStatusCompleted}}
+	coord.runs["run-failed"] = &activeRun{state: &engine.RunState{Status: engine.RunStatusFailed}}
+	coord.runs["run-cancelled"] = &activeRun{state: &engine.RunState{Status: engine.RunStatusCancelled}}
+	coord.runs["run-running"] = &activeRun{state: &engine.RunState{Status: engine.RunStatusRunning}}
+	coord.runs["run-paused"] = &activeRun{state: &engine.RunState{Status: engine.RunStatusPaused}}
+	coord.runs["run-pending"] = &activeRun{state: &engine.RunState{Status: engine.RunStatusPending}}
+	coord.mu.Unlock()
+
+	req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	rec := httptest.NewRecorder()
+	coord.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /readyz status = %d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+	var payload ReadyzResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal /readyz: %v", err)
+	}
+	if payload.Status != "ready" {
+		t.Fatalf("readyz status = %q, want %q", payload.Status, "ready")
+	}
+	if payload.ActiveRuns != 3 {
+		t.Fatalf("readyz active_runs = %d, want 3 (only PENDING/RUNNING/PAUSED)", payload.ActiveRuns)
+	}
+}
