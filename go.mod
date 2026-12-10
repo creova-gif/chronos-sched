@@ -1,6 +1,6 @@
 module github.com/creova-gif/chronos-sched
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/charmbracelet/bubbletea v1.3.10
