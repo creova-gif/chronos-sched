@@ -1,3 +1,6 @@
+> **Field survey** — an exploration, not a shipping product.
+> The instruments that came out of this practice: [`keelway-verify`](https://github.com/creova-gif/keelway/tree/main/pkgs/keelway-evidence) · [`attestline`](https://github.com/creova-gif/attestline)
+
 # ChronosSched
 
 **Deterministic distributed workflow scheduler and interactive execution flight recorder in a single Go binary.**
