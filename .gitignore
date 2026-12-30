@@ -18,3 +18,7 @@
 .env.*
 !.env.example
 .DS_Store
+
+# Python tooling (tools/verify.py)
+__pycache__/
+*.pyc
