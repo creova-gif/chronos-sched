@@ -45,7 +45,7 @@
 | 5.34 | PII protection | ◐ | `--redact` scrubbing, run erasure + tenant dissolution (ADR-018); no PII inventory or DPIA |
 | 5.35 | Independent review | ○ | No independent audit performed — external gap |
 | 5.36 | Policy/standard compliance | ◐ | CI enforces `gofmt`, `go vet`, `-race` tests; org-policy compliance unmeasured |
-| 5.37 | Documented procedures | ✅ | `README.md`, `docs/api/openapi.yaml`, 18 ADRs, `AGENTS.md`, `CHANGELOG.md` |
+| 5.37 | Documented procedures | ✅ | `README.md`, `docs/api/openapi.yaml`, `docs/OPERATIONS.md`, `docs/DEPLOYMENT.md`, 18 ADRs, `AGENTS.md`, `CHANGELOG.md` |
 
 **A.5 totals:** 7 ✅ · 17 ◐ · 13 ○ · 0 N/A
 
@@ -101,7 +101,7 @@
 | 8.10 | Information deletion | ✅ | `DeleteRunCascade`/`DeleteTenantData` (ADR-018) — atomic, tested (`deletion_test.go`); retention cascade fixed |
 | 8.11 | Data masking | ✅ | `--redact` flag scrubs secret-shaped keys from `history`/`export` output (`cmd/chronos/main.go`) |
 | 8.12 | Data leakage prevention | ◐ | Tenant isolation + audit trail; no egress inspection/DLP |
-| 8.13 | Information backup | ◐ | SQLite WAL journal is one file — backup documented as operator duty; flight-bundle export is a portable copy (`internal/export/`) |
+| 8.13 | Information backup | ◐ | `docs/OPERATIONS.md` §§2–3 backup/restore + drill procedure; SQLite WAL is one file; flight-bundle export is a portable signed copy (`internal/export/`) — drill still needs an exercised record |
 | 8.14 | Processing redundancy | ◐ | HA leader-lease mode (ADR-004, `internal/ha`); single-node is the default profile |
 | 8.15 | Logging | ✅ | Structured `slog` JSON logging; `audit=true` security events on every privileged action (ADR-018); append-only event journal (ADR-001) |
 | 8.16 | Monitoring | ◐ | `/metrics` Prometheus endpoint (ADR-005), `/healthz` + `/readyz`; no alerting rules shipped |
@@ -109,7 +109,7 @@
 | 8.18 | Privileged utilities | ◐ | Admin ops are API/CLI surface behind bearer auth; no separate break-glass tooling |
 | 8.19 | Software installation | ◐ | Releases via `release.yml`; single static binary; no in-product install path to control |
 | 8.20 | Network security | ✅ | Webhook SSRF protection: redirect refusal + eager & dial-time private-IP/metadata blocking (`webhooks.go`, `webhooks_test.go`) |
-| 8.21 | Network services | ◐ | Plain HTTP in-process by design; TLS via reverse proxy documented (`POLICIES.md` §10) — deployment-side residual |
+| 8.21 | Network services | ◐ | Plain HTTP in-process by design; TLS-terminating reverse proxy is the documented, required deployment pattern (`POLICIES.md` §10, `docs/DEPLOYMENT.md` §2) — in-process TLS remains open |
 | 8.22 | Network segregation | N/A | Single-node binary; no internal network segmentation exists to control |
 | 8.23 | Web filtering | N/A | Product serves no general web-browsing surface |
 | 8.24 | Cryptography | ✅ | Ed25519 bundle signatures + keygen with `0600` private key (`attest.go`); HMAC-SHA256 webhooks; SHA-256 checksums; `crypto/subtle` compares |
@@ -137,8 +137,8 @@
 | **Total** | **93** |
 
 **Corrective-action priorities (highest residual risk first):**
-1. A.8.21 — in-process TLS (or formal documented requirement for TLS-terminating proxy)
+1. A.8.21 — in-process TLS *(formal TLS-proxy requirement now documented in `docs/DEPLOYMENT.md` §2 — in-process TLS remains the only open option)*
 2. A.8.28 — add `gosec` or Semgrep SAST job to CI
 3. A.5.35 — independent security review before enterprise claims
 4. A.5.24–5.27 — approve + exercise the incident-response draft
-5. A.8.13 — publish a backup/restore runbook for the SQLite journal
+~~5. A.8.13 — publish a backup/restore runbook for the SQLite journal~~ **closed:** `docs/OPERATIONS.md` §§2–3 published; remaining = exercising the drill

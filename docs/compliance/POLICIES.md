@@ -33,7 +33,7 @@ weakened without a recorded ADR.
 
 - Approved algorithms: Ed25519 (attestation), HMAC-SHA256 (webhooks), SHA-256 (checksums), `crypto/subtle` for compares. No homegrown crypto.
 - `chronos keygen` writes private keys `0600`; operators must store them in a secrets manager or encrypted volume — never in the repo or the journal.
-- Key rotation: on suspected compromise, generate a new pair, re-sign bundles for runs still under evidentiary need, and update CI `--pubkey` pinning. *(Runbook to be exercised — RISK R-04.)*
+- Key rotation: on suspected compromise, generate a new pair, re-sign bundles for runs still under evidentiary need, and update CI `--pubkey` pinning. Ceremony: `docs/OPERATIONS.md` §6 (RISK R-04).
 - Webhook secrets are per-deployment; rotation requires consumer re-verification.
 
 ## 4. Data Classification & Handling Policy
@@ -66,7 +66,7 @@ weakened without a recorded ADR.
 - `chronos export` produces portable per-run bundles for evidence retention independent of the journal file.
 - `chronos gc` prunes terminal runs past the retention horizon; run with `--dry-run` first; export anything under evidentiary hold before pruning.
 - Deletion is irreversible: `DELETE /v1/runs/{id}` and tenant dissolution have no undo — export first.
-- Recovery drill: restore snapshot → `chronos doctor` → replay-verify a sampled run. *(To be exercised and recorded — gap b.)*
+- Recovery drill: `docs/OPERATIONS.md` §3 (restore → `chronos doctor` → replay-verify a sampled run). Exercising and recording remains an ops duty.
 
 ## 8. Incident Response Policy
 
