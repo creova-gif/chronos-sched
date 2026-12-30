@@ -1,95 +1,141 @@
-# Living Moat Register — ChronosSched
-# Maturity Gates: M0 (Hypothesis) | M1 (Research) | M2 (Prototype) | M3 (Verified) | M4 (Commercial) | M5 (Compounding) | M6 (Durable)
-repo: "chronos-sched"
-product_name: "ChronosSched"
-license_model: "open-core"
-last_audited: "2026-12-11"
-summary: "[![CI Status](https://github.com/creova-gif/chronos-sched/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/chronos-sched/actions/workflows/ci.yml)"
+# ChronosSched Moat Register — machine-readable source of truth.
+# Maturity levels: M0 hypothesis, M1 research, M2 prototype, M3 verified,
+# M4 commercial, M5 compounding, M6 durable.
+# Update this file whenever a moat's status, evidence, or milestone changes.
 
-moats:
-  - id: "chronos-sched-moat-process-power"
-    category: "process_power"
-    priority: "primary"
-    maturity_gate: "M2"
-    strategic_objective: "Deliver deterministic, auditable, domain-specialized execution workflows resilient to real-world edge cases."
-    competitive_hypothesis: "Generic AI wrappers and manual workflows fail on determinism, exception recovery, and auditability."
-    associated_capabilities:
-      - "Core deterministic state machine and schema validation"
-      - "Append-only cryptographic audit logging and failure recovery"
-    implementation_status: "Scaffolded / initial prototype; requires production workload hardening"
-    research_dependencies:
-      - "docs/research/RESEARCH_AGENDA.md"
-    code_locations:
-      - "src/"
-      - "tests/"
-    required_datasets:
-      - "Versioned domain edge-case fixtures in evals/"
-    ip_implications: "open-core boundary; core orchestration schemas vs. proprietary/enterprise extensions"
-    commercial_value: "Reduces operational errors, compliance risk, and manual reconciliation hours."
-    evaluation_methodology: "Reproducible end-to-end accuracy, latency, and failure-recovery benchmarks against manual and generic LLM baselines."
-    benchmark_baseline: "Manual workflow / ungrounded frontier LLM wrapper"
-    acceptance_threshold: ">=99% deterministic invariant pass rate; zero unlogged state mutations"
-    latest_verified_result: "Baseline unit/health tests passing; full competitive benchmark pending Phase 2"
-    evidence_references:
-      - "tests/"
-      - "docs/evaluation/EVALUATION_METHODOLOGY.md"
-    remaining_risks:
-      - "Requires real design-partner edge cases to advance from M2 to M3/M4"
-    next_milestone: "Implement reproducible benchmark harness in benchmarks/ and verify M3 gate"
+product: chronos-sched
+register_version: 1
+updated: 2026-12-10
 
-  - id: "chronos-sched-moat-proprietary-resources"
-    category: "proprietary_resources"
-    priority: "primary"
-    maturity_gate: "M1"
-    strategic_objective: "Build legally acquired, versioned domain datasets, evaluation suites, and specialized protocol/statutory rule graphs."
-    competitive_hypothesis: "Curated domain truth, held-out evaluation suites, and operational exception taxonomies compound beyond public open-source code."
-    associated_capabilities:
-      - "Versioned domain rulesets and evaluation fixtures"
-      - "Authorized feedback & exception taxonomy capture (opt-in, portable)"
-    implementation_status: "Research & schema design stage"
-    research_dependencies:
-      - "docs/research/RESEARCH_AGENDA.md"
+primary_moats:
+  - id: MOAT-VERIFY-STD
+    category: process_power + proprietary_resources
+    title: Workflow-Execution Verification Standard
+    objective: >
+      Make the signed flight-recorder bundle the recognized, independently
+      verifiable record of what a workflow run actually did — embeddable in CI
+      gates, audits, and buyer/regulator workflows.
+    hypothesis: >
+      Deterministic event journals + replay proofs + Ed25519 attestation are
+      hard for horizontal schedulers (Temporal, Airflow, Argo) to match without
+      redesigning their execution model; frontier-model wrappers can't produce
+      verifiable run evidence at all.
+    capabilities:
+      - Append-only SQLite WAL event journal with fencing tokens (ADR-001)
+      - Side-effect-free deterministic replay + VerifyReplay (engine)
+      - Tamper-evident flight bundles, checksum + workflow hash (ADR-007)
+      - Ed25519 signed attestations + standalone `chronos verify` (ADR-017)
+      - Perfetto/Chrome Trace export for inspection (ADR-007)
     code_locations:
-      - "evals/"
-      - "research/"
-    required_datasets:
-      - "Authorized pilot telemetry and curated public/statutory corpora with full provenance"
-    ip_implications: "Strict data-rights provenance; zero unauthorized training on customer data"
-    commercial_value: "Drives superior accuracy and regulatory/domain reliability competitors cannot scrape."
-    evaluation_methodology: "Held-out domain benchmark accuracy vs. generic baselines"
-    benchmark_baseline: "Public generic benchmarks"
-    acceptance_threshold: "Statistically significant accuracy & reliability gain on held-out domain suite"
-    latest_verified_result: "Not yet benchmarked (M1)"
-    evidence_references:
-      - "docs/strategy/COMPETITIVE_MOATS.md"
-    remaining_risks:
-      - "Dataset acquisition and partner authorization required for M3+"
-    next_milestone: "Curate initial versioned benchmark dataset in evals/ with provenance manifest"
+      - internal/export/bundle.go
+      - internal/export/attest.go
+      - internal/engine/ (Step/Fold/VerifyReplay)
+      - cmd/chronos/main.go (verify, keygen, export --sign-key)
+    status: M3_verified
+    evidence:
+      - internal/export/attest_test.go (roundtrip, tamper, wrong-key, report)
+      - cmd/chronos/cli_e2e_test.go (keygen/sign/verify/tamper e2e)
+      - docs/adr/017-signed-flight-recorder-attestations.md
+    risks:
+      - Key custody UX is operator-managed; no rotation/re-attestation flow yet
+      - No third-party verifiers outside the Go toolchain yet (spec + SDK next)
+    next_milestone: >
+      Publish bundle verification spec + verify endpoint for the web console;
+      add a second-language reference verifier.
 
-  - id: "chronos-sched-moat-brand-trust"
-    category: "brand_trust"
-    priority: "supporting"
-    maturity_gate: "M2"
-    strategic_objective: "Embed security, privacy, transparency, and verifiable auditability directly into every workflow."
-    competitive_hypothesis: "Enterprise and regulated buyers choose verifiable, transparent, data-portable systems over opaque black-box tools."
-    associated_capabilities:
-      - "STRIDE threat model and security-by-design controls"
-      - "Exportable, portable customer data and honest benchmark reporting"
-    implementation_status: "Threat model and security policy established; runtime controls in progress"
-    research_dependencies: []
+  - id: MOAT-REPLAY-TIMELINE
+    category: process_power + switching_costs
+    title: Deterministic Replay + Git-Style Timeline Operations
+    objective: >
+      Fork/diff/merge/replay on recorded execution gives operators debugging
+      and compliance workflows generic schedulers cannot reproduce.
+    hypothesis: >
+      Requires pure deterministic engine + total event ordering; retrofitting
+      onto runtimes with wall-clock, external-state, or side-effecting replay
+      is a multi-quarter rewrite.
+    capabilities:
+      - fork/diff/merge/branches timeline ops (ADR-003)
+      - checkpoint inspect-at + time-travel TUI scrubber
+      - crash SIGKILL recovery under 5s; ambiguous-outcome honesty
+      - lineage-safe journal retention (ADR-008)
     code_locations:
-      - "docs/THREAT_MODEL.md"
-      - "SECURITY.md"
-    required_datasets: []
-    ip_implications: "Open auditability builds institutional procurement velocity"
-    commercial_value: "Shortens enterprise security review and unlocks regulated buyer tiers."
-    evaluation_methodology: "Automated security/invariant test suite and threat-model control coverage"
-    benchmark_baseline: "Unverified startup MVP"
-    acceptance_threshold: "100% critical/high STRIDE mitigations covered by automated tests"
-    latest_verified_result: "STRIDE threat model documented; runtime hardening queued in TASKS.md"
-    evidence_references:
-      - "docs/THREAT_MODEL.md"
-      - "SECURITY.md"
-    remaining_risks:
-      - "Requires independent security review prior to M4 commercial launch"
-    next_milestone: "Automate security invariant tests and secret-redaction checks in CI"
+      - internal/engine/{fork_diff,merge,engine}.go
+      - internal/tui/scrubber.go
+      - internal/store/sqlite/retention.go
+    status: M3_verified
+    evidence:
+      - internal/runtime/chaos_test.go (30-task DAG, 50% fleet loss, live fork)
+      - internal/runtime/e2e_crash_test.go (SIGKILL <5s, crash-restart)
+    risks:
+      - Switching cost accrues via accumulated journal/lineage history; value
+        is per-deployment, not yet cross-customer
+    next_milestone: >
+      Longitudinal run-intelligence: per-tenant failure-taxonomy rollups over
+      journal history (see MOAT-RUN-INTEL).
+
+secondary_moats:
+  - id: MOAT-ZERO-INFRA
+    category: counter_positioning
+    title: Single-Binary Zero-External-Infrastructure Operation
+    objective: >
+      Run coordinator+workers+TUI+web console from one Go binary on SQLite WAL —
+      no Postgres/Redis/Kafka — for sovereign, air-gapped, and edge deployments
+      incumbents can't serve without product redesign.
+    status: M3_verified
+    evidence:
+      - Dockerfile (distroless static), docker-compose.yml, modernc.org/sqlite
+    risks: ["Horizontal competitors can ship embedded-DB modes eventually"]
+    next_milestone: >
+      Document sovereign/air-gapped deployment pattern incl. attestation key
+      custody; measure cold-start vs Temporal-lite alternatives.
+
+  - id: MOAT-TENANT-SEC
+    category: brand_trust
+    title: Verifiable Multi-Tenant & Security Posture
+    objective: >
+      Honest execution guarantees (at-least-once, explicit ambiguity), tenant
+      isolation, audit logging, SSRF/body-size guardrails — trust via evidence,
+      not claims.
+    status: M3_verified
+    evidence:
+      - internal/runtime/{tenant_isolation,auth,ratelimit,webhooks}_test.go
+      - docs/THREAT_MODEL.md, SECURITY.md
+    risks: ["Bearer-token auth is single-factor; enterprise SSO unplanned"]
+    next_milestone: "OIDC/mTLS option for enterprise deployments."
+
+  - id: MOAT-RUN-INTEL
+    category: network_effects (long-horizon) + scale_economies
+    title: Permissioned Run Intelligence & Benchmark Flywheel
+    objective: >
+      Accumulate privacy-preserving, per-tenant run analytics (failure
+      taxonomies, duration distributions, retry patterns) that compound into
+      scheduling heuristics and cross-deployment benchmarks — opt-in only.
+    status: M0_hypothesis
+    evidence: []
+    risks:
+      - Requires real production volume; premature infra risks slop
+      - Must be tenant-local by default; cross-tenant needs explicit consent
+    next_milestone: >
+      Per-tenant failure-taxonomy rollup (local, no sharing) as M1 research;
+      collect task outcome classes from journal events.
+
+  - id: MOAT-COST-EFC
+    category: scale_economies
+    title: Cost-Efficient Execution Profile
+    objective: >
+      Single-binary SQLite operation keeps infra cost per run near zero vs
+      orchestration stacks requiring DB + queue + workers cluster.
+    status: M2_prototype
+    evidence:
+      - benchmarks: BenchmarkSQLiteWALDispatchAndComplete p50 ~0.2ms local
+    risks: ["No published cost/outcome comparison vs incumbents yet"]
+    next_milestone: "Include cost-per-run metric in eval harness baseline."
+
+deferred_moats:
+  - id: MOAT-ECOSYSTEM
+    category: network_effects
+    title: Bundle Verifier Ecosystem / Marketplace
+    note: >
+      Third-party verifiers, verifier SDKs in more languages, shared
+      attestation trust roots. Deferred until MOAT-VERIFY-STD reaches M4.
+    status: M0_hypothesis

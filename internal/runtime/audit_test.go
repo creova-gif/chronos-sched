@@ -181,17 +181,40 @@ tasks:
 		t.Fatalf("unmarshal requeue response: %v", err)
 	}
 
-	records := parseAuditRecords(t, buf.String())
-	if len(records) != 3 {
-		t.Fatalf("audit record count = %d, want 3; raw logs:\n%s", len(records), buf.String())
+	// 4. Attempt to delete the still-running audit run (denied: non-terminal)
+	// and attempt a cross-tenant dissolve (denied: tenant mismatch).
+	delReq := httptest.NewRequest(http.MethodDelete, "/v1/runs/run-audit-1", nil)
+	delReq.Header.Set(HeaderTenant, "alpha")
+	delRec := httptest.NewRecorder()
+	handler.ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusConflict {
+		t.Fatalf("delete non-terminal run status = %d, want 409 (%s)", delRec.Code, delRec.Body.String())
 	}
 
-	var sawDenied, sawApproved, sawRequeued bool
+	dissolveReq := httptest.NewRequest(http.MethodDelete, "/v1/tenants/beta?confirm=beta", nil)
+	dissolveReq.Header.Set(HeaderTenant, "alpha")
+	dissolveRec := httptest.NewRecorder()
+	handler.ServeHTTP(dissolveRec, dissolveReq)
+	if dissolveRec.Code != http.StatusForbidden {
+		t.Fatalf("cross-tenant dissolve status = %d, want 403 (%s)", dissolveRec.Code, dissolveRec.Body.String())
+	}
+
+	records := parseAuditRecords(t, buf.String())
+	if len(records) != 6 {
+		t.Fatalf("audit record count = %d, want 6; raw logs:\n%s", len(records), buf.String())
+	}
+
+	var sawSubmit, sawDenied, sawApproved, sawRequeued, sawDeleteDenied, sawDissolveDenied bool
 	for _, rec := range records {
 		if !rec.Audit {
 			t.Errorf("expected audit=true on record: %+v", rec)
 		}
 		switch rec.Action {
+		case "workflow_submit":
+			sawSubmit = true
+			if rec.Level != "INFO" || rec.Outcome != "ok" || rec.TenantID != "alpha" || rec.RunID != "run-audit-1" {
+				t.Errorf("unexpected workflow_submit audit record: %+v", rec)
+			}
 		case "tenant_access":
 			sawDenied = true
 			if rec.Level != "WARN" || rec.Outcome != "denied" || rec.TenantID != "beta" || rec.RunID != "run-audit-1" {
@@ -207,11 +230,22 @@ tasks:
 			if rec.Level != "INFO" || rec.Outcome != "requeued" || rec.TenantID != "alpha" || rec.RunID != requeueResp.RequeuedRunID {
 				t.Errorf("unexpected dlq_requeue audit record: %+v", rec)
 			}
+		case "run_delete":
+			sawDeleteDenied = true
+			if rec.Level != "WARN" || rec.Outcome != "denied" || rec.TenantID != "alpha" || rec.RunID != "run-audit-1" {
+				t.Errorf("unexpected run_delete audit record: %+v", rec)
+			}
+		case "tenant_dissolve":
+			sawDissolveDenied = true
+			if rec.Level != "WARN" || rec.Outcome != "denied" || rec.TenantID != "alpha" {
+				t.Errorf("unexpected tenant_dissolve audit record: %+v", rec)
+			}
 		default:
 			t.Errorf("unexpected audit action %q: %+v", rec.Action, rec)
 		}
 	}
-	if !sawDenied || !sawApproved || !sawRequeued {
-		t.Fatalf("missing expected audit records: denied=%v approved=%v requeued=%v", sawDenied, sawApproved, sawRequeued)
+	if !sawSubmit || !sawDenied || !sawApproved || !sawRequeued || !sawDeleteDenied || !sawDissolveDenied {
+		t.Fatalf("missing expected audit records: submit=%v denied=%v approved=%v requeued=%v del_denied=%v dissolve_denied=%v",
+			sawSubmit, sawDenied, sawApproved, sawRequeued, sawDeleteDenied, sawDissolveDenied)
 	}
 }

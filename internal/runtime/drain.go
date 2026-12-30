@@ -77,6 +77,8 @@ func (c *Coordinator) handleWorkerDrain(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
 	}
+	c.auditLog(r.Context(), "worker_drain", "ok", TenantFromContext(r.Context()), "", "",
+		fmt.Sprintf("worker_id=%s", req.WorkerID))
 
 	writeJSON(w, http.StatusOK, resp)
 }

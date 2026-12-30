@@ -178,6 +178,99 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Delete a terminal run and all derived data
+      description: >-
+        Permanently removes a terminal run (COMPLETED, FAILED, CANCELLED) and
+        every row derived from it: journal events, task artifacts, dead
+        letters, tenant assignment, and idempotency records. Emits a
+        `run_delete` security-audit event. Tenant-scoped: runs owned by
+        another tenant return 404. Runs with lineage descendants and
+        non-terminal runs return 409.
+      operationId: deleteRun
+      parameters:
+        - $ref: "#/components/parameters/RunID"
+      responses:
+        "200":
+          description: Deletion report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunDeletionReport"
+        "404":
+          description: Run not found (or owned by another tenant)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Run is non-terminal or has lineage descendants
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/tenants/{id}:
+    delete:
+      summary: Dissolve a tenant and all of its data
+      description: >-
+        Permanently deletes every run owned by the tenant (with full cascade)
+        plus the tenant's idempotency keys. A tenant may only dissolve itself:
+        the path ID must equal the request's X-Chronos-Tenant context and the
+        `confirm` query parameter must repeat the tenant ID. Refuses with 409
+        while the tenant owns non-terminal runs. Emits a `tenant_dissolve`
+        security-audit event.
+      operationId: dissolveTenant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Tenant ID to dissolve (must equal X-Chronos-Tenant)
+          schema:
+            type: string
+        - name: confirm
+          in: query
+          required: true
+          description: Must equal the path tenant ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tenant dissolution report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDeletionReport"
+        "400":
+          description: Missing or mismatched confirm parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Cross-tenant dissolve attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Tenant still owns non-terminal runs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/runs/{id}/events:
     get:
@@ -1394,6 +1487,52 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/RunStatus"
+
+    RunDeletionReport:
+      type: object
+      required: [run_id, deleted_events, deleted_artifacts, deleted_dead_letters, deleted_idempotency_keys, deleted_runs]
+      properties:
+        run_id:
+          type: string
+        deleted_events:
+          type: integer
+          format: int64
+        deleted_artifacts:
+          type: integer
+          format: int64
+        deleted_dead_letters:
+          type: integer
+          format: int64
+        deleted_idempotency_keys:
+          type: integer
+          format: int64
+        deleted_runs:
+          type: integer
+
+    TenantDeletionReport:
+      type: object
+      required: [tenant_id, deleted_runs, deleted_events, deleted_artifacts, deleted_dead_letters, deleted_idempotency_keys]
+      properties:
+        tenant_id:
+          type: string
+        deleted_runs:
+          type: integer
+        deleted_events:
+          type: integer
+          format: int64
+        deleted_artifacts:
+          type: integer
+          format: int64
+        deleted_dead_letters:
+          type: integer
+          format: int64
+        deleted_idempotency_keys:
+          type: integer
+          format: int64
+        deleted_run_ids:
+          type: array
+          items:
+            type: string
 
     WorkerRegisterRequest:
       type: object

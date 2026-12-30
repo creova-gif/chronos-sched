@@ -108,6 +108,7 @@ chronos workflow run pipeline.yaml --run-id run_001
 chronos workflow inspect run_001
 chronos workflow pause run_001 && chronos workflow resume run_001
 chronos workflow cancel run_001
+chronos workflow delete run_001 --confirm    # terminal runs only; cascades events/artifacts/DLQ
 ```
 
 ### 3. Time-Travel, Branching & Flight-Recorder Bundles
@@ -157,6 +158,9 @@ chronos dlq requeue 1
 chronos gc --older-than 168h --dry-run
 chronos doctor
 chronos version
+
+# Tenant offboarding: dissolve a tenant and all of its run-scoped data (audited)
+chronos tenant offboard acme --confirm acme
 ```
 
 ### 5. Embedded Web Console

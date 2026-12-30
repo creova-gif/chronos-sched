@@ -86,6 +86,8 @@ func run(args []string) error {
 			return cmdWorkflowLifecycle("resume", args[2:])
 		case "cancel":
 			return cmdWorkflowLifecycle("cancel", args[2:])
+		case "delete":
+			return cmdWorkflowDelete(args[2:])
 		default:
 			return fmt.Errorf("unknown workflow subcommand %q", args[1])
 		}
@@ -119,6 +121,16 @@ func run(args []string) error {
 		return cmdSchedule(args[1:])
 	case "gc":
 		return cmdGC(args[1:])
+	case "tenant":
+		if len(args) < 2 {
+			return fmt.Errorf("usage: chronos tenant <offboard> ...")
+		}
+		switch args[1] {
+		case "offboard":
+			return cmdTenantOffboard(args[2:])
+		default:
+			return fmt.Errorf("unknown tenant subcommand %q", args[1])
+		}
 	case "dlq":
 		return cmdDLQ(args[1:])
 	case "artifacts":
@@ -151,6 +163,8 @@ Usage:
   chronos workflow run <file.yaml> [--coordinator http://127.0.0.1:7420] [--run-id id] [--idempotency-key key]
   chronos workflow inspect <run_id> [--live] [--coordinator http://127.0.0.1:7420]
   chronos workflow <pause|resume|cancel> <run_id> [--reason text] [--coordinator http://127.0.0.1:7420]
+  chronos workflow delete <run_id> [--coordinator http://127.0.0.1:7420]
+  chronos tenant offboard --tenant <id> [--coordinator http://127.0.0.1:7420]
   chronos history <run_id> [--task id] [--worker id] [--type EVENT] [--min-seq N] [--max-seq N] [--redact] [--db .chronos/chronos.db]
   chronos inspect-at <run_id> (--checkpoint <N|name> | --seq <N>) [--db .chronos/chronos.db]
   chronos replay <run_id> [--dry-run] [--db .chronos/chronos.db]
@@ -1185,6 +1199,60 @@ func cmdWorkflowLifecycle(action string, args []string) error {
 	return nil
 }
 
+// cmdWorkflowDelete removes a terminal run and all derived data via the
+// coordinator's tenant-scoped delete endpoint.
+func cmdWorkflowDelete(args []string) error {
+	fs := flag.NewFlagSet("workflow delete", flag.ContinueOnError)
+	coordURL := fs.String("coordinator", defaultCoordURL, "coordinator HTTP URL")
+	if err := parseFlagsAnyOrder(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return fmt.Errorf("usage: chronos workflow delete <run_id> [--coordinator %s]", defaultCoordURL)
+	}
+	runID := fs.Arg(0)
+	var report store.RunDeletionReport
+	if err := rpcDelete(*coordURL+"/v1/runs/"+url.PathEscape(runID), &report); err != nil {
+		return err
+	}
+	fmt.Printf("Deleted run %s: events=%d artifacts=%d dead_letters=%d idempotency_keys=%d\n",
+		report.RunID, report.DeletedEvents, report.DeletedArtifacts, report.DeletedDeadLetters, report.DeletedIdempotencyKeys)
+	return nil
+}
+
+// cmdTenantOffboard dissolves a tenant, deleting every run it owns plus its
+// idempotency keys. Requires --tenant to match the tenant context and
+// --confirm for the destructive action.
+func cmdTenantOffboard(args []string) error {
+	fs := flag.NewFlagSet("tenant offboard", flag.ContinueOnError)
+	coordURL := fs.String("coordinator", defaultCoordURL, "coordinator HTTP URL")
+	tenant := fs.String("tenant", "", "tenant ID to dissolve (defaults to CHRONOS_TENANT)")
+	confirm := fs.Bool("confirm", false, "confirm irreversible tenant deletion")
+	if err := parseFlagsAnyOrder(fs, args); err != nil {
+		return err
+	}
+	target := strings.TrimSpace(*tenant)
+	if target == "" {
+		target = strings.TrimSpace(os.Getenv("CHRONOS_TENANT"))
+	}
+	if target == "" {
+		return fmt.Errorf("usage: chronos tenant offboard --tenant <id> --confirm [--coordinator %s]", defaultCoordURL)
+	}
+	if !*confirm {
+		return fmt.Errorf("tenant offboard deletes every run owned by %q; re-run with --confirm", target)
+	}
+	endpoint := fmt.Sprintf("%s/v1/tenants/%s?confirm=%s",
+		strings.TrimRight(*coordURL, "/"), url.PathEscape(target), url.QueryEscape(target))
+	var report store.TenantDeletionReport
+	if err := rpcDelete(endpoint, &report); err != nil {
+		return err
+	}
+	fmt.Printf("Dissolved tenant %s: runs=%d events=%d artifacts=%d dead_letters=%d idempotency_keys=%d\n",
+		report.TenantID, report.DeletedRuns, report.DeletedEvents, report.DeletedArtifacts,
+		report.DeletedDeadLetters, report.DeletedIdempotencyKeys)
+	return nil
+}
+
 func cmdExport(args []string) error {
 	fs := flag.NewFlagSet("export", flag.ContinueOnError)
 	dbPath := fs.String("db", defaultDBPath, "SQLite WAL journal path")
@@ -1868,6 +1936,25 @@ func cmdDLQ(args []string) error {
 	default:
 		return fmt.Errorf("unknown dlq subcommand %q (expected list or requeue)", args[0])
 	}
+}
+
+func rpcDelete(url string, respBody any) error {
+	req, err := http.NewRequest(http.MethodDelete, url, nil)
+	if err != nil {
+		return err
+	}
+	applyCLIHeaders(req)
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 400 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	return json.NewDecoder(resp.Body).Decode(respBody)
 }
 
 func rpcGet(url string, respBody any) error {

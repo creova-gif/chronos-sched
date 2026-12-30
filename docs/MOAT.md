@@ -6,7 +6,7 @@ defensibility documentation:
 - `docs/strategy/COMPETITIVE_MOATS.md` — moat strategy & primary selections
 - `docs/strategy/MOAT_ARCHITECTURE.md` — how moats map to code invariants
 - `docs/strategy/REPLICATION_CHALLENGE.md` — competitor replication analysis
-- `docs/moat-register.yaml` — machine-readable moat register (M0–M6 status)
+- `docs/strategy/moat_register.yaml` — machine-readable moat register (M0–M6 status)
 - `docs/roadmap/DEFENSIBILITY_ROADMAP.md` — moat milestones
 - `docs/evaluation/` — benchmarking methodology & measured results
 

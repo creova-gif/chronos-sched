@@ -10,7 +10,7 @@
 5. **Moat-Driven Engineering (permanent policy):**
    - The product's defensibility rests on **engine determinism**: `internal/engine` Step/Fold must remain pure — no wall-clock reads, no map-iteration-order dependence, no external-state reads on the correctness path. Every replay/fork/verify feature depends on it.
    - The **flight-recorder verification standard** (bundles, checksums, Ed25519 attestations, `chronos verify`) is a primary moat: changes to `internal/export` must preserve backward compatibility of `chronos.flight-bundle/v1` and keep `VerifyBundle`/`InspectBundle` semantics honest.
-   - Before merging a significant feature, state: (a) customer problem, (b) which moat in `docs/moat-register.yaml` it strengthens or why it's needed anyway, (c) verification evidence. Never regress an `Mx` status without a recorded reason.
+   - Before merging a significant feature, state: (a) customer problem, (b) which moat in `docs/strategy/moat_register.yaml` it strengthens or why it's needed anyway, (c) verification evidence. Never regress an `Mx` status without a recorded reason.
    - Claims discipline: measured results only; mark synthetic vs laboratory vs production numbers; never assert competitor comparisons without reproduced baselines.
 
 
