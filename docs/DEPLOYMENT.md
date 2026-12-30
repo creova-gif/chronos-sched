@@ -31,7 +31,9 @@ How to run `chronos-sched` in production. Companion to `OPERATIONS.md`
 chronos server start \
   --addr 127.0.0.1:7420 \              # bind loopback; proxy terminates TLS
   --db /var/lib/chronos/chronos.db \
-  --auth-token "$CHRONOS_AUTH_TOKEN" \ # or env CHRONOS_AUTH_TOKEN
+  --auth-token "$CHRONOS_AUTH_TOKEN" \ # or env CHRONOS_AUTH_TOKEN; break-glass when OIDC is enabled
+  --oidc-issuer "https://login.example.com/<tenant>" \  # optional: enterprise SSO (ADR-019)
+  --oidc-audience "chronos-api" \                       # required when --oidc-issuer is set
   --rate-limit-rps 50 --rate-limit-burst 100 \
   --max-active-runs-per-tenant 500 \
   --webhook-url https://hooks.example.com/chronos \

@@ -16,6 +16,7 @@ const (
 )
 
 type tenantContextKey struct{}
+type actorContextKey struct{}
 
 // ValidateTenantID trims whitespace from tenant, falls back to DefaultTenant when
 // empty, and validates that the ID is at most 64 characters using only [a-zA-Z0-9._-].
@@ -60,6 +61,24 @@ func TenantFromContext(ctx context.Context) string {
 		return tenant
 	}
 	return DefaultTenant
+}
+
+// WithActor returns a child context carrying the authenticated caller identity
+// (OIDC subject or static-token marker) for per-actor audit records.
+func WithActor(ctx context.Context, actor string) context.Context {
+	return context.WithValue(ctx, actorContextKey{}, actor)
+}
+
+// ActorFromContext extracts the authenticated caller identity, or "" when
+// authentication is not configured.
+func ActorFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if actor, ok := ctx.Value(actorContextKey{}).(string); ok {
+		return actor
+	}
+	return ""
 }
 
 // TenantMiddleware extracts and validates HeaderTenant, echoes the resolved

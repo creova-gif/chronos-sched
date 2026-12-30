@@ -109,8 +109,8 @@ secondary_moats:
     evidence:
       - internal/runtime/{tenant_isolation,auth,ratelimit,webhooks}_test.go
       - docs/THREAT_MODEL.md, SECURITY.md
-    risks: ["Bearer-token auth is single-factor; enterprise SSO unplanned"]
-    next_milestone: "OIDC/mTLS option for enterprise deployments."
+    risks: ["Bearer-token auth is single-factor; claim→tenant authorization mapping still manual"]
+    next_milestone: "Claim-to-tenant binding (sub/groups → X-Chronos-Tenant policy) and mTLS-identity passthrough for full SSO onboarding."
 
   - id: MOAT-RUN-INTEL
     category: network_effects (long-horizon) + scale_economies
