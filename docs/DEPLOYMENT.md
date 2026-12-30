@@ -34,6 +34,7 @@ chronos server start \
   --auth-token "$CHRONOS_AUTH_TOKEN" \ # or env CHRONOS_AUTH_TOKEN; break-glass when OIDC is enabled
   --oidc-issuer "https://login.example.com/<tenant>" \  # optional: enterprise SSO (ADR-019)
   --oidc-audience "chronos-api" \                       # required when --oidc-issuer is set
+  --oidc-tenant-claim "chronos:tenants" \               # optional: claim→tenant binding (ADR-020)
   --rate-limit-rps 50 --rate-limit-burst 100 \
   --max-active-runs-per-tenant 500 \
   --webhook-url https://hooks.example.com/chronos \
@@ -62,6 +63,53 @@ chronos.internal.example.com {
 
 (nginx equivalent: `proxy_pass http://127.0.0.1:7420;` with `proxy_http_version 1.1`
 and no response buffering on `/v1/runs/*/events` — SSE needs unbuffered streams.)
+
+### 2.1 mTLS passthrough (ADR-020)
+
+For shops that verify client certificates at the proxy, the coordinator can
+consume the verified identity as authentication. The proxy MUST strip these
+headers from inbound client traffic and set them only after cert
+verification — with `--mtls-identity-header` enabled, an exposed coordinator
+lets callers forge identity by simply sending the header.
+
+```nginx
+server {
+    ssl_verify_client on;
+    ssl_client_certificate /etc/nginx/ca.crt;
+    location / {
+        proxy_pass http://127.0.0.1:7420;
+        proxy_http_version 1.1;
+        proxy_set_header X-Client-CN $ssl_client_s_dn_cn;
+        # per-cert tenant allowlist — source from your own mapping (map, ACL,
+        # or cert OU); here a static example binding all verified certs to acme:
+        proxy_set_header X-Client-Tenants $allowed_tenants;  # via `map` on $ssl_client_s_dn
+    }
+}
+```
+
+```bash
+chronos server start --mtls-identity-header X-Client-CN \
+  --mtls-tenants-header X-Client-Tenants ...
+```
+
+Requests carrying a verified `X-Client-CN` authenticate as `mtls:<cn>` (audit
+actor); `X-Client-Tenants` binds `X-Chronos-Tenant` to the asserted allowlist
+(403 otherwise; absent tenants assertion fails closed). Bearer credentials
+(static token, OIDC JWT) take precedence and still work alongside.
+
+### 2.2 Claim→tenant binding for OIDC (ADR-020)
+
+`--oidc-tenant-claim` binds JWT subjects to tenants without coordinator-side
+state. Configure the IdP to emit the claim — a custom claim like
+`chronos:tenants` (string or array) or a mapped `groups` claim — then:
+
+```bash
+chronos server start --oidc-issuer ... --oidc-audience chronos-api \
+  --oidc-tenant-claim chronos:tenants
+```
+
+Tokens lacking the claim get zero tenants (fail closed); the static
+`--auth-token` break-glass stays all-tenant by design.
 
 ## 3. Workers
 

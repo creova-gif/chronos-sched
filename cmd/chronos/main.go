@@ -160,7 +160,7 @@ func printUsage() {
 Usage:
   chronos init [--dir .chronos]
   chronos demo [--workers 5] [--workflow path.yaml] [--headless]
-  chronos server start [--addr 127.0.0.1:7420] [--db .chronos/chronos.db] [--ha-id node-1] [--ha-ttl 5s] [--auth-token tok] [--oidc-issuer url] [--oidc-audience aud] [--webhook-url url] [--webhook-secret sec] [--webhook-block-private-ips] [--rate-limit-rps N] [--rate-limit-burst N] [--max-active-runs-per-tenant N] [--log-level info]
+  chronos server start [--addr 127.0.0.1:7420] [--db .chronos/chronos.db] [--ha-id node-1] [--ha-ttl 5s] [--auth-token tok] [--oidc-issuer url] [--oidc-audience aud] [--oidc-tenant-claim name] [--mtls-identity-header name] [--mtls-tenants-header name] [--webhook-url url] [--webhook-secret sec] [--webhook-block-private-ips] [--rate-limit-rps N] [--rate-limit-burst N] [--max-active-runs-per-tenant N] [--log-level info]
   chronos worker start [--coordinator http://127.0.0.1:7420] [--auth-token tok] [--concurrency 8] [--worker-id id] [--resources cpu=4,mem_mb=1024]
   chronos worker list [--coordinator http://127.0.0.1:7420]
   chronos worker drain <worker_id> [--coordinator http://127.0.0.1:7420]
@@ -477,6 +477,9 @@ func cmdServerStart(args []string) error {
 	authToken := fs.String("auth-token", os.Getenv("CHRONOS_AUTH_TOKEN"), "optional Bearer token for Coordinator API auth")
 	oidcIssuer := fs.String("oidc-issuer", os.Getenv("CHRONOS_OIDC_ISSUER"), "optional OIDC issuer URL — validates Bearer JWTs via the issuer JWKS (static --auth-token stays as break-glass)")
 	oidcAudience := fs.String("oidc-audience", os.Getenv("CHRONOS_OIDC_AUDIENCE"), "required audience claim when --oidc-issuer is set")
+	oidcTenantClaim := fs.String("oidc-tenant-claim", os.Getenv("CHRONOS_OIDC_TENANT_CLAIM"), "optional JWT claim (string or array) binding subjects to allowed tenant IDs — requests for other tenants get 403")
+	mtlsHeader := fs.String("mtls-identity-header", os.Getenv("CHRONOS_MTLS_IDENTITY_HEADER"), "optional trusted-proxy header carrying verified client-cert identity (e.g. X-Client-CN) — proxy MUST strip it from inbound traffic")
+	mtlsTenantsHeader := fs.String("mtls-tenants-header", os.Getenv("CHRONOS_MTLS_TENANTS_HEADER"), "optional trusted-proxy header carrying the verified comma-separated tenant allowlist for the cert identity")
 	webhookURL := fs.String("webhook-url", "", "optional webhook URL for terminal run notifications")
 	webhookSecret := fs.String("webhook-secret", "", "optional HMAC-SHA256 secret for webhook signing")
 	webhookBlockPrivateIPs := fs.Bool("webhook-block-private-ips", false, "block outbound webhooks to private, loopback, or link-local/metadata IPs")
@@ -507,7 +510,7 @@ func cmdServerStart(args []string) error {
 	var oidcValidator *runtime.OIDCValidator
 	if strings.TrimSpace(*oidcIssuer) != "" {
 		var err error
-		oidcValidator, err = runtime.NewOIDCValidator(ctx, runtime.OIDCConfig{Issuer: *oidcIssuer, Audience: *oidcAudience})
+		oidcValidator, err = runtime.NewOIDCValidator(ctx, runtime.OIDCConfig{Issuer: *oidcIssuer, Audience: *oidcAudience, TenantClaim: *oidcTenantClaim})
 		if err != nil {
 			return fmt.Errorf("invalid OIDC config: %w", err)
 		}
@@ -529,6 +532,8 @@ func cmdServerStart(args []string) error {
 			ReaperTick:             engine.DefaultReaperTick,
 			AuthToken:              *authToken,
 			OIDC:                   oidcValidator,
+			MTLSIdentityHeader:     *mtlsHeader,
+			MTLSTenantsHeader:      *mtlsTenantsHeader,
 			Webhook:                notifier,
 			RateLimit:              runtime.RateLimitConfig{RequestsPerSecond: *rateRPS, Burst: *rateBurst},
 			MaxActiveRunsPerTenant: *maxActiveRuns,

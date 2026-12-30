@@ -18,7 +18,7 @@
 
 | ID | Risk (threat → asset) | L | I | Score | Existing controls | Residual | Treatment |
 |----|-----------------------|---|---|-------|-------------------|----------|-----------|
-| R-01 | Shared bearer token leaks → full API control | 3 | 5 | 15 | OIDC JWT auth option (ADR-019): per-actor `sub` identity in audit records; static token demoted to audited break-glass; constant-time compare | L2×I4=8 | Rotate token per deployment; prefer `--oidc-issuer` for enterprise; claim→tenant mapping next |
+| R-01 | Shared bearer token leaks → full API control | 3 | 5 | 15 | OIDC JWT auth (ADR-019) + claim→tenant binding (ADR-020): `sub`/`groups` claims bound to tenant allowlists; mTLS verified-identity passthrough; static token demoted to audited break-glass | L2×I3=6 | Rotate token per deployment; prefer `--oidc-issuer --oidc-tenant-claim` or mTLS for enterprise |
 | R-02 | Cross-tenant read or delete of runs | 3 | 4 | 12 | `authorizeRunTenant` 404-scoping on every run op incl. new DELETE; tenant-scoped DLQ list | L1×I4=4 | Accept + monitor; denial audit events retained |
 | R-03 | Forged "passing" flight bundle used in audit/CI | 3 | 5 | 15 | Ed25519 attestations + `chronos verify` (ADR-017) | L1×I4=4 | Accept — unsigned bundles remain forgeable by design (back-compat); require `--pubkey` pinning in CI (documented) |
 | R-04 | Attestation private key compromise | 2 | 5 | 10 | `0600` PEM on `keygen`; operator custody | L2×I4=8 | Rotation + re-attestation runbook published (`docs/OPERATIONS.md` §6) — needs exercise |
@@ -52,7 +52,7 @@
 ## Top treatment actions (ordered)
 
 1. **R-09** — shipped: default-redact export + artifact secret warn-tripwire
-2. **R-01** — OIDC shipped (ADR-019); remaining: claim→tenant authorization mapping + mTLS passthrough
+2. **R-01** — OIDC + claim→tenant binding + mTLS passthrough shipped (ADR-019/020); residual = header trust-boundary + IdP-side tenant provisioning
 3. **R-18** — calendar the first internal audit (external; cannot self-close)
 4. **R-17** — TLS termination runbook → formal requirement in deployment docs (config gap)
 5. **R-04** — write + exercise key-rotation runbook (config gap)

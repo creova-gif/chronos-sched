@@ -108,9 +108,10 @@ secondary_moats:
     status: M3_verified
     evidence:
       - internal/runtime/{tenant_isolation,auth,ratelimit,webhooks}_test.go
-      - docs/THREAT_MODEL.md, SECURITY.md
-    risks: ["Bearer-token auth is single-factor; claim→tenant authorization mapping still manual"]
-    next_milestone: "Claim-to-tenant binding (sub/groups → X-Chronos-Tenant policy) and mTLS-identity passthrough for full SSO onboarding."
+      - internal/runtime/oidc_test.go (TestOIDCTenantClaimBinding, TestMTLSIdentityPassthrough)
+      - docs/THREAT_MODEL.md, SECURITY.md, docs/adr/019,020
+    risks: ["mTLS passthrough depends on proxy header-stripping contract; tenant provisioning stays IdP-side"]
+    next_milestone: "External adoption: a design-partner deployment exercising claim→tenant or mTLS binding in production."
 
   - id: MOAT-RUN-INTEL
     category: network_effects (long-horizon) + scale_economies
