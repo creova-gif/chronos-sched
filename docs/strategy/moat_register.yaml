@@ -28,6 +28,8 @@ primary_moats:
       - Perfetto/Chrome Trace export for inspection (ADR-007)
       - Published format spec + JSON Schema (docs/spec/FLIGHT_BUNDLE_V1.md)
       - Zero-dependency Python reference verifier (tools/verify.py)
+      - Live-journal verification endpoint + web-console Verify action
+        (GET /v1/runs/{id}/verify)
     code_locations:
       - internal/export/bundle.go
       - internal/export/attest.go
@@ -39,14 +41,16 @@ primary_moats:
       - internal/export/attest_test.go (roundtrip, tamper, wrong-key, report)
       - internal/export/vector_test.go (Go↔Python canonicalization cross-check)
       - cmd/chronos/cli_e2e_test.go (keygen/sign/verify/tamper e2e)
+      - internal/runtime/verify_http_test.go (endpoint: valid/failed/404/tenant)
       - docs/adr/017-signed-flight-recorder-attestations.md
     risks:
       - Key custody UX is operator-managed; no rotation/re-attestation flow yet
       - Standard needs third-party adoption to compound (M4+) — engineering
         cannot manufacture that
     next_milestone: >
-      GET /v1/runs/{id}/verify endpoint for the web console; seed external
-      adoption (reference SDKs, CI gate examples) toward M4.
+      Seed external adoption (reference SDKs, CI gate examples, auditor-facing
+      verification walkthrough) toward M4 — engineering cannot manufacture
+      third-party adoption, only remove friction from it.
 
   - id: MOAT-REPLAY-TIMELINE
     category: process_power + switching_costs

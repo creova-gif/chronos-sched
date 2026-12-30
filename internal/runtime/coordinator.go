@@ -562,6 +562,7 @@ func (c *Coordinator) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/runs", c.handleListRuns)
 	mux.HandleFunc("GET /v1/runs/{id}", c.handleGetRun)
 	mux.HandleFunc("GET /v1/runs/{id}/events", c.handleRunEventsSSE)
+	mux.HandleFunc("GET /v1/runs/{id}/verify", c.handleVerifyRun)
 	mux.HandleFunc("POST /v1/runs/{id}/fork", c.handleForkRun)
 	mux.HandleFunc("POST /v1/runs/{id}/merge", c.handleMergeRun)
 	mux.HandleFunc("POST /v1/runs/{id}/pause", c.handlePauseRun)

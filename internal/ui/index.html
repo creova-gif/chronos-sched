@@ -355,10 +355,11 @@
               <th>Status</th>
               <th>Parent Run</th>
               <th>Created</th>
+              <th>Integrity</th>
             </tr>
           </thead>
           <tbody id="runs-body">
-            <tr><td colspan="5" class="empty">Loading runs...</td></tr>
+            <tr><td colspan="6" class="empty">Loading runs...</td></tr>
           </tbody>
         </table>
       </div>
@@ -591,7 +592,7 @@
           runsDatalist.textContent = "";
           emptyRow(
             tbody,
-            5,
+            6,
             statusFilter
               ? "No workflow runs with status " + statusFilter + "."
               : "No workflow runs recorded."
@@ -616,7 +617,38 @@
           tr.appendChild(stTd);
           tr.appendChild(cell(run.parent_run_id, "mono"));
           tr.appendChild(cell(formatNs(run.created_at_ns), "mono"));
+          const verifyTd = document.createElement("td");
+          const verifyBtn = document.createElement("button");
+          verifyBtn.type = "button";
+          verifyBtn.textContent = "Verify";
+          verifyBtn.setAttribute("aria-label", "Verify journal integrity of run " + run.run_id);
+          verifyBtn.addEventListener("click", function () { verifyRun(run.run_id, verifyTd, verifyBtn); });
+          verifyTd.appendChild(verifyBtn);
+          tr.appendChild(verifyTd);
           tbody.appendChild(tr);
+        }
+      }
+
+      async function verifyRun(runId, td, btn) {
+        btn.disabled = true;
+        try {
+          const report = await apiFetch("/v1/runs/" + encodeURIComponent(runId) + "/verify");
+          const failed = report && Array.isArray(report.errors) && report.errors.length > 0;
+          const ok = report && !failed && report.checksum_valid && report.workflow_hash_valid && report.replay_valid;
+          td.textContent = "";
+          td.appendChild(statusBadge(ok ? "verified" : "failed", ok ? "ok" : "err"));
+          if (ok) {
+            announce(
+              "Run " + runId + " journal verified: checksum + workflow hash + replay all valid " +
+              "(" + (report.events || 0) + " events; unsigned — export a signed bundle for provenance).",
+              false
+            );
+          } else {
+            announce("Run " + runId + " verification failed: " + (failed ? report.errors[0] : "check report"), true);
+          }
+        } catch (err) {
+          announce("Failed to verify run " + runId + ": " + err.message, true);
+          btn.disabled = false;
         }
       }
 
