@@ -112,6 +112,7 @@ chronos workflow inspect run_001
 chronos workflow pause run_001 && chronos workflow resume run_001
 chronos workflow cancel run_001
 chronos workflow delete run_001 --confirm    # terminal runs only; cascades events/artifacts/DLQ
+chronos workflow verify run_001              # verify the live journal via GET /v1/runs/{id}/verify
 ```
 
 ### 3. Time-Travel, Branching & Flight-Recorder Bundles
@@ -137,6 +138,10 @@ chronos trace run_001 -o trace.json
 chronos keygen -o coordinator-attest        # writes .pem (0600) + .pub.pem
 chronos export run_001 -o run.bundle.json --sign-key coordinator-attest.pem
 chronos verify run.bundle.json --pubkey coordinator-attest.pub.pem --json
+
+# Or verify a run's journal in place — same per-check report, served by the
+# coordinator (the web console exposes this as a per-run Verify action)
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:7420/v1/runs/run_001/verify
 
 # Third parties can verify without the Go toolchain — zero-dependency
 # Python reference verifier (format, checksum, workflow hash, Ed25519).

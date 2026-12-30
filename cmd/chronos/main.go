@@ -88,6 +88,8 @@ func run(args []string) error {
 			return cmdWorkflowLifecycle("cancel", args[2:])
 		case "delete":
 			return cmdWorkflowDelete(args[2:])
+		case "verify":
+			return cmdWorkflowVerify(args[2:])
 		default:
 			return fmt.Errorf("unknown workflow subcommand %q", args[1])
 		}
@@ -1217,6 +1219,35 @@ func cmdWorkflowDelete(args []string) error {
 	}
 	fmt.Printf("Deleted run %s: events=%d artifacts=%d dead_letters=%d idempotency_keys=%d\n",
 		report.RunID, report.DeletedEvents, report.DeletedArtifacts, report.DeletedDeadLetters, report.DeletedIdempotencyKeys)
+	return nil
+}
+
+// cmdWorkflowVerify verifies the live journal of a run through the
+// coordinator's /v1/runs/{id}/verify endpoint and exits non-zero when any
+// check fails — the same per-check report shape as `chronos verify` on an
+// exported bundle.
+func cmdWorkflowVerify(args []string) error {
+	fs := flag.NewFlagSet("workflow verify", flag.ContinueOnError)
+	coordURL := fs.String("coordinator", defaultCoordURL, "coordinator HTTP URL")
+	if err := parseFlagsAnyOrder(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return fmt.Errorf("usage: chronos workflow verify <run_id> [--coordinator %s]", defaultCoordURL)
+	}
+	runID := fs.Arg(0)
+	var report export.VerificationReport
+	if err := rpcGet(*coordURL+"/v1/runs/"+url.PathEscape(runID)+"/verify", &report); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(out))
+	if !report.ChecksumValid || !report.WorkflowHashValid || !report.ReplayValid || len(report.Errors) > 0 {
+		return fmt.Errorf("verification failed for run %s", runID)
+	}
 	return nil
 }
 

@@ -272,6 +272,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/runs/{id}/verify:
+    get:
+      summary: Verify a run's live journal
+      description: >-
+        Rebuilds the run's flight bundle in memory and runs the L0–L3
+        verification layers defined in `docs/spec/FLIGHT_BUNDLE_V1.md`
+        (format, checksum, workflow hash) plus L4 replay legality. Returns a
+        VerificationReport identical in shape to `chronos verify` output. The
+        report itself is the verdict: the endpoint returns 200 whenever
+        verification could run — inspect `checksum_valid`,
+        `workflow_hash_valid`, `replay_valid`, and `errors` for the outcome.
+        The journal holds no signature, so `signature_checked` is always
+        false; export a signed bundle for provenance verification.
+        Tenant-scoped: runs owned by another tenant return 404.
+      operationId: verifyRun
+      parameters:
+        - $ref: "#/components/parameters/RunID"
+      responses:
+        "200":
+          description: Verification report (check per-field booleans and errors for the verdict)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationReport"
+        "404":
+          description: Run not found (or owned by another tenant)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/runs/{id}/events:
     get:
       summary: Stream run events via Server-Sent Events (SSE)
@@ -1530,6 +1567,54 @@ components:
           type: integer
           format: int64
         deleted_run_ids:
+          type: array
+          items:
+            type: string
+
+    VerificationReport:
+      type: object
+      required: [format_version, run_id, workflow_name, workflow_hash, final_status, events, checksum_sha256, checksum_valid, workflow_hash_valid, replay_valid, tasks_completed, tasks_total, checkpoints, ambiguous_events, signed, signature_checked, signature_valid]
+      properties:
+        format_version:
+          type: string
+          example: chronos.flight-bundle/v1
+        run_id:
+          type: string
+        workflow_name:
+          type: string
+        workflow_hash:
+          type: string
+          description: SHA-256 hex of the canonical workflow YAML
+        final_status:
+          type: string
+        events:
+          type: integer
+        checksum_sha256:
+          type: string
+        checksum_valid:
+          type: boolean
+        workflow_hash_valid:
+          type: boolean
+        replay_valid:
+          type: boolean
+        tasks_completed:
+          type: integer
+        tasks_total:
+          type: integer
+        checkpoints:
+          type: integer
+        ambiguous_events:
+          type: integer
+        signed:
+          type: boolean
+        signer_key_id:
+          type: string
+        signature_checked:
+          type: boolean
+          description: Always false for live-journal verification; signatures exist only on exported bundles
+        signature_valid:
+          type: boolean
+        errors:
           type: array
           items:
             type: string
