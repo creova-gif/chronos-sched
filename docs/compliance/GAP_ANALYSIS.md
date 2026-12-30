@@ -43,7 +43,7 @@
 
 | Gap | Artifact | Owner action |
 |-----|----------|--------------|
-| No documented ops runbook (backup, restore, key custody, on-call) | `POLICIES.md` §7–8 drafts; `EVIDENCE_INDEX.md` maps what auditors will ask | Founder signature + store runbooks alongside deployment |
+| Ops runbooks now exist but are unexercised | `docs/OPERATIONS.md` (backup/restore/retention/deletion/key rotation/incident), `docs/DEPLOYMENT.md` (topology/flags/TLS/HA/tenancy/observability/upgrades) | Run the quarterly restore drill + record results; founder signature on `POLICIES.md` |
 | No TLS in-process; relies on reverse proxy | documented in `POLICIES.md` §10 and `docker-compose.yml` pattern | Deploy behind TLS terminator (Caddy/nginx/ALB); record in deployment notes |
 | Unsigned policies | `POLICIES.md` — all policies marked DRAFT | Founder review + signature block |
 

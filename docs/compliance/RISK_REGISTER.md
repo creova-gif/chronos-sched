@@ -21,7 +21,7 @@
 | R-01 | Shared bearer token leaks → full API control | 3 | 5 | 15 | Constant-time compare, env-only config, `auth_bearer` deny logging | L2×I5=10 | Rotate token per deployment; document OIDC/mTLS path (moat register next-milestone); per-actor identity post-MVP |
 | R-02 | Cross-tenant read or delete of runs | 3 | 4 | 12 | `authorizeRunTenant` 404-scoping on every run op incl. new DELETE; tenant-scoped DLQ list | L1×I4=4 | Accept + monitor; denial audit events retained |
 | R-03 | Forged "passing" flight bundle used in audit/CI | 3 | 5 | 15 | Ed25519 attestations + `chronos verify` (ADR-017) | L1×I4=4 | Accept — unsigned bundles remain forgeable by design (back-compat); require `--pubkey` pinning in CI (documented) |
-| R-04 | Attestation private key compromise | 2 | 5 | 10 | `0600` PEM on `keygen`; operator custody | L2×I4=8 | Rotation + re-attestation runbook in `POLICIES.md` §6 — needs exercise |
+| R-04 | Attestation private key compromise | 2 | 5 | 10 | `0600` PEM on `keygen`; operator custody | L2×I4=8 | Rotation + re-attestation runbook published (`docs/OPERATIONS.md` §6) — needs exercise |
 | R-05 | Webhook egress SSRF → metadata/internal net | 3 | 4 | 12 | Redirect refusal + eager/dial-time private-IP block (ADR, `webhooks_test.go`) | L1×I3=3 | Accept |
 | R-06 | DoS via request floods or giant bodies | 4 | 3 | 12 | Per-tenant rate limits, run quota, 2 MiB body cap, artifact size cap | L2×I2=4 | Accept + monitor `/metrics` |
 | R-07 | In-flight run deletion → silent journal hole | 2 | 4 | 8 | DELETE refuses non-terminal runs and lineage parents (409) | L1×I3=3 | Accept — behavior tested |

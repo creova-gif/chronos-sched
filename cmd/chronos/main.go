@@ -1206,13 +1206,17 @@ func cmdWorkflowLifecycle(action string, args []string) error {
 func cmdWorkflowDelete(args []string) error {
 	fs := flag.NewFlagSet("workflow delete", flag.ContinueOnError)
 	coordURL := fs.String("coordinator", defaultCoordURL, "coordinator HTTP URL")
+	confirm := fs.Bool("confirm", false, "confirm irreversible run deletion")
 	if err := parseFlagsAnyOrder(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 {
-		return fmt.Errorf("usage: chronos workflow delete <run_id> [--coordinator %s]", defaultCoordURL)
+		return fmt.Errorf("usage: chronos workflow delete <run_id> --confirm [--coordinator %s]", defaultCoordURL)
 	}
 	runID := fs.Arg(0)
+	if !*confirm {
+		return fmt.Errorf("workflow delete permanently removes run %s and all derived data; re-run with --confirm", runID)
+	}
 	var report store.RunDeletionReport
 	if err := rpcDelete(*coordURL+"/v1/runs/"+url.PathEscape(runID), &report); err != nil {
 		return err

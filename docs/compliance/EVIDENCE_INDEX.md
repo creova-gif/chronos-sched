@@ -22,6 +22,7 @@
 |---|---|
 | "Show the security audit trail" | `audit=true` slog records — actions: `auth_bearer`, `tenant_access`, `task_approval`, `dlq_requeue`, `workflow_submit`, `run_pause|resume|cancel`, `run_fork`, `run_merge`, `worker_drain`, `artifact_put`, `run_delete`, `tenant_dissolve` |
 | "Show monitoring" | `GET /metrics` (Prometheus, ADR-005), `/healthz`, `/readyz`; `chronos doctor` posture checks |
+| "Show key custody / rotation" | `docs/OPERATIONS.md` §6 ceremony + `chronos keygen` `0600` writes; `RISK_REGISTER.md` R-04 |
 | "Show tamper-evident records" | `internal/export/{bundle,attest}.go` — SHA-256 checksum + Ed25519 signature + deterministic replay proof; `attest_test.go` (tamper → fail); published spec `docs/spec/FLIGHT_BUNDLE_V1.md` + third-party verifier `tools/verify.py`; live-journal verification `GET /v1/runs/{id}/verify` (`internal/runtime/verify_http_test.go`) |
 | "Show incident intake" | `SECURITY.md` — advisory channel, 48h SLA, scope list |
 | "Show threat modeling" | `docs/THREAT_MODEL.md` + per-change ADRs (`docs/adr/`) |
@@ -44,7 +45,7 @@
 | "Show secrets aren't logged" | Audit records carry outcome+IDs only (`audit.go`); panic→500 sanitization (`ObservabilityMiddleware`) |
 | "Show crypto use" | `attest.go` (Ed25519/PKCS8/0600), `webhooks.go` (HMAC-SHA256), `bundle.go` (SHA-256), `auth.go` (subtle compare) |
 | "Show retention control" | `chronos gc` — lineage-safe `PruneTerminalRuns` (ADR-008) + idempotency pruning; cascade-complete since ADR-018 |
-| "Show backup story" | `POLICIES.md` §7 + `chronos export` portability *(runbook = config gap, honest ◐)* |
+| "Show backup story" | `docs/OPERATIONS.md` §§2–3 (snapshot, verify, restore drill) + `chronos export` portability — drill record still owed |
 
 ## Business continuity & resilience
 
