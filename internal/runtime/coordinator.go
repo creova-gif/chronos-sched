@@ -570,6 +570,7 @@ func (c *Coordinator) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", c.handleCancelRun)
 	mux.HandleFunc("DELETE /v1/runs/{id}", c.handleDeleteRun)
 	mux.HandleFunc("DELETE /v1/tenants/{id}", c.handleDeleteTenant)
+	mux.HandleFunc("GET /v1/tenants/{id}/analytics", c.handleTenantAnalytics)
 	mux.HandleFunc("POST /v1/runs/{id}/tasks/{task_id}/artifacts", c.handlePutArtifact)
 	mux.HandleFunc("GET /v1/runs/{id}/artifacts", c.handleListRunArtifacts)
 	mux.HandleFunc("GET /v1/runs/{id}/tasks/{task_id}/artifacts/{name}", c.handleGetArtifact)

@@ -130,6 +130,8 @@ func run(args []string) error {
 		switch args[1] {
 		case "offboard":
 			return cmdTenantOffboard(args[2:])
+		case "analytics":
+			return cmdTenantAnalytics(args[2:])
 		default:
 			return fmt.Errorf("unknown tenant subcommand %q", args[1])
 		}
@@ -1285,6 +1287,36 @@ func cmdTenantOffboard(args []string) error {
 	fmt.Printf("Dissolved tenant %s: runs=%d events=%d artifacts=%d dead_letters=%d idempotency_keys=%d\n",
 		report.TenantID, report.DeletedRuns, report.DeletedEvents, report.DeletedArtifacts,
 		report.DeletedDeadLetters, report.DeletedIdempotencyKeys)
+	return nil
+}
+
+// cmdTenantAnalytics prints the per-tenant run-intelligence rollup from
+// GET /v1/tenants/{id}/analytics — failure taxonomy, run status counts,
+// retry pressure, and dead-letter reasons, computed locally over the
+// journal. Self-scoped: the coordinator returns 403 for cross-tenant reads.
+func cmdTenantAnalytics(args []string) error {
+	fs := flag.NewFlagSet("tenant analytics", flag.ContinueOnError)
+	coordURL := fs.String("coordinator", defaultCoordURL, "coordinator HTTP URL")
+	tenant := fs.String("tenant", "", "tenant ID (defaults to CHRONOS_TENANT or 'default')")
+	if err := parseFlagsAnyOrder(fs, args); err != nil {
+		return err
+	}
+	target := strings.TrimSpace(*tenant)
+	if target == "" {
+		target = strings.TrimSpace(os.Getenv("CHRONOS_TENANT"))
+	}
+	if target == "" {
+		target = "default"
+	}
+	var rollup store.TenantRunRollup
+	if err := rpcGet(*coordURL+"/v1/tenants/"+url.PathEscape(target)+"/analytics", &rollup); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(rollup, "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(out))
 	return nil
 }
 
