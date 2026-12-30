@@ -899,12 +899,14 @@ func (c *Coordinator) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Reque
 	}
 	c.mu.Lock()
 	now := c.nowFn()
+	prev := c.workers[req.WorkerID]
 	res := cloneResources(req.Resources)
-	if len(res) == 0 {
-		if prev, ok := c.workers[req.WorkerID]; ok {
-			res = cloneResources(prev.Resources)
-		}
+	if len(res) == 0 && prev != nil {
+		res = cloneResources(prev.Resources)
 	}
+	// Heartbeat refreshes liveness only — a drain decision must survive it,
+	// otherwise a draining worker silently resumes leasing on its next beat.
+	draining := prev != nil && prev.Draining
 	c.workers[req.WorkerID] = &WorkerInfo{
 		WorkerID:      req.WorkerID,
 		PID:           req.PID,
@@ -912,6 +914,7 @@ func (c *Coordinator) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Reque
 		Resources:     res,
 		LastHeartbeat: now.UnixNano(),
 		Alive:         true,
+		Draining:      draining,
 	}
 	renewed, revoked := c.renewLeasesLocked(req.WorkerID, req.ActiveLeases, now)
 	c.mu.Unlock()
