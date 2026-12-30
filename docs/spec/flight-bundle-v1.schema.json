@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/creova-gif/chronos-sched/main/docs/spec/flight-bundle-v1.schema.json",
+  "title": "ChronosSched Flight Bundle v1",
+  "description": "Portable, tamper-evident snapshot of a single workflow run and its resolved event stream. See docs/spec/FLIGHT_BUNDLE_V1.md for canonical-payload, checksum, and attestation rules.",
+  "type": "object",
+  "required": ["format_version", "exported_at_ns", "run", "events", "checksum_sha256"],
+  "additionalProperties": true,
+  "properties": {
+    "format_version": {
+      "type": "string",
+      "const": "chronos.flight-bundle/v1"
+    },
+    "exported_at_ns": {
+      "type": "integer",
+      "description": "Export wall-clock in nanoseconds since Unix epoch. Not covered by checksum/signature."
+    },
+    "run": {
+      "type": "object",
+      "required": ["run_id", "workflow_name", "workflow_hash", "workflow_yaml", "status", "created_at_ns"],
+      "additionalProperties": false,
+      "properties": {
+        "run_id": { "type": "string", "minLength": 1 },
+        "parent_run_id": { "type": "string", "description": "Omitted when empty (fork lineage root)." },
+        "fork_from_seq": { "type": "integer", "minimum": 1, "description": "Omitted when 0." },
+        "workflow_name": { "type": "string" },
+        "workflow_hash": { "type": "string" },
+        "workflow_yaml": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "RUNNING", "PAUSED", "COMPLETED", "FAILED", "CANCELLED"]
+        },
+        "created_at_ns": { "type": "integer" }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["run_id", "seq", "ts_ns", "event_type"],
+        "additionalProperties": false,
+        "properties": {
+          "run_id": { "type": "string" },
+          "seq": { "type": "integer", "minimum": 1 },
+          "ts_ns": { "type": "integer" },
+          "event_type": { "type": "string" },
+          "task_id": { "type": "string" },
+          "attempt": { "type": "integer", "minimum": 0 },
+          "fencing_token": { "type": "integer", "minimum": 0 },
+          "worker_id": { "type": "string" },
+          "payload": { "description": "Arbitrary JSON value; covered verbatim by the checksum." }
+        }
+      }
+    },
+    "checksum_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signer_key_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "First 16 hex chars of SHA-256(public key bytes)."
+    },
+    "signature_ed25519": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    }
+  }
+}
