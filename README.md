@@ -111,6 +111,7 @@ chronos workflow run pipeline.yaml --run-id run_001
 chronos workflow inspect run_001
 chronos workflow pause run_001 && chronos workflow resume run_001
 chronos workflow cancel run_001
+chronos workflow delete run_001 --confirm    # terminal runs only; cascades events/artifacts/DLQ
 ```
 
 ### 3. Time-Travel, Branching & Flight-Recorder Bundles
@@ -131,6 +132,11 @@ chronos branches
 chronos export run_001 -o crash.bundle.json
 chronos import crash.bundle.json --run-id run_repro
 chronos trace run_001 -o trace.json
+
+# Attest provenance: sign a bundle so verifiers can prove *who* produced it
+chronos keygen -o coordinator-attest        # writes .pem (0600) + .pub.pem
+chronos export run_001 -o run.bundle.json --sign-key coordinator-attest.pem
+chronos verify run.bundle.json --pubkey coordinator-attest.pub.pem --json
 ```
 
 ### 4. Schedules, Approvals, Artifacts, DLQ & Operations
@@ -155,6 +161,9 @@ chronos dlq requeue 1
 chronos gc --older-than 168h --dry-run
 chronos doctor
 chronos version
+
+# Tenant offboarding: dissolve a tenant and all of its run-scoped data (audited)
+chronos tenant offboard acme --confirm acme
 ```
 
 ### 5. Embedded Web Console
@@ -242,6 +251,8 @@ func main() {
 - [ADR-012: Task Artifacts and Embedded Flight-Recorder Web UI](docs/adr/012-task-artifacts-and-embedded-ui.md)
 - [ADR-013: Approval Gates and Tenant Isolation](docs/adr/013-approval-gates-and-tenant-isolation.md)
 - [ADR-015: Idempotency Keys, Security Headers, and Worker Connection Pooling](docs/adr/015-idempotency-and-enterprise-hardening.md)
+- [ADR-016: Console Brand Identity Alignment](docs/adr/016-console-brand-identity-alignment.md)
+- [ADR-017: Signed Flight-Recorder Attestations & Standalone Bundle Verification](docs/adr/017-signed-flight-recorder-attestations.md)
 - [OpenAPI 3.1 Specification](docs/api/openapi.yaml)
 - [Threat Model](docs/THREAT_MODEL.md)
 - [Security Policy](SECURITY.md)

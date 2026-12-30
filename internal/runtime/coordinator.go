@@ -567,6 +567,8 @@ func (c *Coordinator) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/runs/{id}/pause", c.handlePauseRun)
 	mux.HandleFunc("POST /v1/runs/{id}/resume", c.handleResumeRun)
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", c.handleCancelRun)
+	mux.HandleFunc("DELETE /v1/runs/{id}", c.handleDeleteRun)
+	mux.HandleFunc("DELETE /v1/tenants/{id}", c.handleDeleteTenant)
 	mux.HandleFunc("POST /v1/runs/{id}/tasks/{task_id}/artifacts", c.handlePutArtifact)
 	mux.HandleFunc("GET /v1/runs/{id}/artifacts", c.handleListRunArtifacts)
 	mux.HandleFunc("GET /v1/runs/{id}/tasks/{task_id}/artifacts/{name}", c.handleGetArtifact)
@@ -635,6 +637,7 @@ func (c *Coordinator) handleSubmitWorkflow(w http.ResponseWriter, r *http.Reques
 	}
 	c.assignRunTenant(r.Context(), resp.RunID)
 	c.recordIdempotentRun(r.Context(), idemKey, resp.RunID, workflowHashYAML(req.WorkflowYAML))
+	c.auditLog(r.Context(), "workflow_submit", "ok", TenantFromContext(r.Context()), resp.RunID, "", "")
 	writeJSON(w, http.StatusCreated, resp)
 }
 
@@ -693,6 +696,7 @@ func (c *Coordinator) handleRunLifecycle(w http.ResponseWriter, r *http.Request,
 		writeJSON(w, http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
 	}
+	c.auditLog(r.Context(), "run_"+action, "ok", TenantFromContext(r.Context()), runID, "", req.Reason)
 	writeJSON(w, http.StatusOK, RunLifecycleResponse{RunID: runID, Status: ar.state.Status})
 }
 
@@ -721,6 +725,8 @@ func (c *Coordinator) handleMergeRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.assignRunTenant(r.Context(), resp.RunID)
+	c.auditLog(r.Context(), "run_merge", "ok", TenantFromContext(r.Context()), resp.RunID, "",
+		fmt.Sprintf("base_run_id=%s branch_run_id=%s", baseID, req.BranchRunID))
 	writeJSON(w, http.StatusCreated, resp)
 }
 
@@ -842,6 +848,8 @@ func (c *Coordinator) handleForkRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.assignRunTenant(r.Context(), resp.RunID)
+	c.auditLog(r.Context(), "run_fork", "ok", TenantFromContext(r.Context()), resp.RunID, "",
+		fmt.Sprintf("parent_run_id=%s", parentID))
 	writeJSON(w, http.StatusCreated, resp)
 }
 

@@ -31,6 +31,13 @@ type FlightBundle struct {
 	Run            store.RunRecord `json:"run"`
 	Events         []engine.Event  `json:"events"`
 	ChecksumSHA256 string          `json:"checksum_sha256"`
+
+	// Optional Ed25519 attestation (ADR-017). SignerKeyID is the fingerprint of
+	// the signer's public key; SignatureEd25519 is the hex-encoded signature
+	// over the canonical (Run, Events) payload covered by ChecksumSHA256.
+	// Unsigned bundles remain fully valid: these fields attest provenance.
+	SignerKeyID      string `json:"signer_key_id,omitempty"`
+	SignatureEd25519 string `json:"signature_ed25519,omitempty"`
 }
 
 type canonicalBundlePayload struct {

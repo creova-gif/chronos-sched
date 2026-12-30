@@ -28,6 +28,12 @@ func (s *Store) PruneTerminalRuns(ctx context.Context, opts store.PruneOptions) 
 	if s.readOnly {
 		return store.PruneReport{}, store.ErrStoreReadOnly
 	}
+	// Materialize lazily-created cascade tables before opening the tx: the
+	// writer pool holds a single connection, so schema ensures inside the tx
+	// would deadlock waiting for that connection.
+	if err := s.ensureDeletionSchemas(ctx); err != nil {
+		return store.PruneReport{}, err
+	}
 
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -164,6 +170,15 @@ func deleteRunsAndEventsTx(ctx context.Context, tx *sql.Tx, runIDs []string) (in
 			args[i] = id
 		}
 		inClause := strings.Join(placeholders, ",")
+
+		// Cascade derived tables first so pruned runs never leave orphaned
+		// artifacts, dead letters, tenant assignments, or idempotency keys.
+		for _, table := range []string{"task_artifacts", "dead_letters", "idempotency_keys", "run_tenants"} {
+			if _, err := tx.ExecContext(ctx,
+				`DELETE FROM `+table+` WHERE run_id IN (`+inClause+`)`, args...); err != nil {
+				return 0, 0, fmt.Errorf("delete %s for pruned runs: %w", table, err)
+			}
+		}
 
 		resEv, err := tx.ExecContext(ctx, `DELETE FROM events WHERE run_id IN (`+inClause+`)`, args...)
 		if err != nil {

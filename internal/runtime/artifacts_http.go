@@ -80,6 +80,8 @@ func (c *Coordinator) handlePutArtifact(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	rec.Data = nil
+	c.auditLog(r.Context(), "artifact_put", "ok", TenantFromContext(r.Context()), runID, "",
+		fmt.Sprintf("task_id=%s name=%s bytes=%d", taskID, rec.Name, rec.SizeBytes))
 
 	writeJSON(w, http.StatusCreated, rec)
 }

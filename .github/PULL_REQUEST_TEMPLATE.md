@@ -11,6 +11,13 @@ Describe the changes introduced by this pull request and why they are needed.
 - [ ] Breaking change (fix or feature that would cause existing functionality to change)
 - [ ] Refactor / chore / documentation
 
+## Moat & Defensibility (see docs/strategy/moat_register.yaml)
+- Customer problem solved: 
+- Moat(s) strengthened (e.g., MOAT-VERIFY-STD) or "none — required for usability/reliability/security": 
+- Engine determinism preserved (no wall-clock/map-order/external-state on Step/Fold path): 
+- Verification evidence (tests, benchmarks run, measured numbers): 
+- Security/privacy impact: 
+
 ## Verification Checklist
 - [ ] Code is formatted with `gofmt`
 - [ ] `go vet ./...` passes with no warnings
