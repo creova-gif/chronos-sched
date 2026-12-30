@@ -1121,7 +1121,13 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Optional Bearer token authentication enforced by Coordinator AuthMiddleware.
+      description: |
+        Optional Bearer authentication enforced by Coordinator AuthMiddleware.
+        Two credential forms are accepted (ADR-010/ADR-019): the static
+        `--auth-token` shared secret (operator break-glass), and — when the
+        coordinator is started with `--oidc-issuer`/`--oidc-audience` — OIDC
+        JWTs (RS256/ES256/EdDSA) validated against the issuer's JWKS. The
+        verified `sub` claim is recorded as the audit actor.
 
   parameters:
     RunID:

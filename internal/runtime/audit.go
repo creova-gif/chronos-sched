@@ -14,6 +14,9 @@ func (c *Coordinator) logger() *slog.Logger {
 }
 
 func (c *Coordinator) auditLog(ctx context.Context, action, outcome, tenantID, runID, actor, detail string) {
+	if actor == "" {
+		actor = ActorFromContext(ctx)
+	}
 	logSecurityAudit(ctx, c.logger(), action, outcome, tenantID, runID, actor, detail)
 }
 

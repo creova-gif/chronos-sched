@@ -25,7 +25,7 @@ ChronosSched combines multi-worker DAG execution with an append-only event journ
 - **Human-in-the-Loop Approval Gates:** Pause DAG progression on gated tasks until an operator approves or rejects via `chronos approve` or the Coordinator API.
 - **Content-Addressed Task Artifacts:** Store and deduplicate task outputs by SHA-256 in SQLite (`artifacts list|get|put`) while keeping journal events lightweight.
 - **Dead-Letter Queue (`dlq`):** Exhausted retries are routed to `dead_letters` for inspection (`dlq list`) and safe operator requeueing (`dlq requeue`).
-- **Multi-Tenant Isolation & Auth:** Namespace isolation via `X-Chronos-Tenant` and optional Bearer token authentication (`--auth-token` / `CHRONOS_AUTH_TOKEN`), plus structured `slog` logging and W3C `traceparent` propagation.
+- **Multi-Tenant Isolation & Auth:** Namespace isolation via `X-Chronos-Tenant`; optional Bearer token authentication (`--auth-token` / `CHRONOS_AUTH_TOKEN`) or enterprise OIDC JWT auth (`--oidc-issuer` + `--oidc-audience`, ADR-019 — validates RS256/ES256/EdDSA via the issuer JWKS, records the `sub` claim as the audit actor, static token remains as break-glass); plus structured `slog` logging and W3C `traceparent` propagation.
 - **Embedded Web Console (`/ui/`):** Zero-dependency flight-recorder web UI served directly by the coordinator for inspecting runs, DAGs, events, artifacts, approvals, and DLQ entries.
 - **Interactive Bubbletea TUI:** Live terminal dashboard (`chronos demo`) with a built-in Time-Travel Scrubber (`[s]`) to step backward and forward through recorded checkpoints.
 
@@ -220,7 +220,9 @@ func main() {
 | :--- | :--- | :--- | :--- |
 | `--addr` | `server start` | `127.0.0.1:7420` | Coordinator HTTP listen address |
 | `--db` | `server start`, offline CLI | `.chronos/chronos.db` | SQLite WAL journal path |
-| `--auth-token` / `CHRONOS_AUTH_TOKEN` | `server start`, `worker start`, CLI | `""` (disabled) | Optional Bearer token for Coordinator API authentication |
+| `--auth-token` / `CHRONOS_AUTH_TOKEN` | `server start`, `worker start`, CLI | `""` (disabled) | Optional Bearer token for Coordinator API authentication; operator break-glass when OIDC is enabled |
+| `--oidc-issuer` / `CHRONOS_OIDC_ISSUER` | `server start` | `""` | Optional OIDC issuer URL — validates Bearer JWTs via issuer JWKS (ADR-019) |
+| `--oidc-audience` / `CHRONOS_OIDC_AUDIENCE` | `server start` | `""` | Required `aud` claim value when `--oidc-issuer` is set |
 | `--ha-id` / `--ha-ttl` | `server start` | `""` / `5s` | Candidate ID and lease TTL for active-standby HA leader election |
 | `--webhook-url` / `--webhook-secret` | `server start` | `""` | Terminal run notification webhook URL and HMAC-SHA256 signing secret |
 | `X-Chronos-Tenant` | HTTP API header | `default` | Multi-tenant namespace isolation header |
@@ -262,6 +264,7 @@ func main() {
 - [ADR-012: Task Artifacts and Embedded Flight-Recorder Web UI](docs/adr/012-task-artifacts-and-embedded-ui.md)
 - [ADR-013: Approval Gates and Tenant Isolation](docs/adr/013-approval-gates-and-tenant-isolation.md)
 - [ADR-015: Idempotency Keys, Security Headers, and Worker Connection Pooling](docs/adr/015-idempotency-and-enterprise-hardening.md)
+- [ADR-019: OIDC JWT Authentication for the Coordinator API](docs/adr/019-oidc-jwt-authentication.md)
 - [ADR-016: Console Brand Identity Alignment](docs/adr/016-console-brand-identity-alignment.md)
 - [ADR-017: Signed Flight-Recorder Attestations & Standalone Bundle Verification](docs/adr/017-signed-flight-recorder-attestations.md)
 - [OpenAPI 3.1 Specification](docs/api/openapi.yaml)

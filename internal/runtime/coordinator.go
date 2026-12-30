@@ -26,6 +26,7 @@ type CoordinatorConfig struct {
 	ReaperTick             time.Duration
 	Webhook                *WebhookNotifier
 	AuthToken              string
+	OIDC                   *OIDCValidator
 	Logger                 *slog.Logger
 	RateLimit              RateLimitConfig
 	MaxActiveRunsPerTenant int
@@ -592,7 +593,7 @@ func (c *Coordinator) Handler() http.Handler {
 	if rlCfg.OnLimited == nil {
 		rlCfg.OnLimited = c.metrics.IncRateLimited
 	}
-	return ObservabilityMiddleware(logger, SecurityHeadersMiddleware(TenantMiddleware(AuthMiddlewareWithAuditAndMetrics(c.cfg.AuthToken, logger, c.metrics.IncAuthDenied, RateLimitMiddleware(rlCfg, mux)))))
+	return ObservabilityMiddleware(logger, SecurityHeadersMiddleware(TenantMiddleware(AuthMiddlewareWithOIDC(c.cfg.AuthToken, c.cfg.OIDC, logger, c.metrics.IncAuthDenied, RateLimitMiddleware(rlCfg, mux)))))
 }
 
 func (c *Coordinator) assignRunTenant(ctx context.Context, runID string) {
