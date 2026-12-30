@@ -261,6 +261,84 @@ tasks:
 		t.Fatalf("expected valid traceEvents JSON, err=%v", err)
 	}
 
+	// 6b. Signed attestation bundle: keygen -> signed export -> verify (human + JSON).
+	keyBase := filepath.Join(dir, "attest")
+	keyOut := runCLI("keygen", "-o", keyBase)
+	if !strings.Contains(keyOut, "key_id=") {
+		t.Fatalf("unexpected keygen output: %s", keyOut)
+	}
+	privPath, pubPath := keyBase+".pem", keyBase+".pub.pem"
+	privInfo, err := os.Stat(privPath)
+	if err != nil || privInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("expected private key file mode 0600, stat err=%v mode=%v", err, privInfo.Mode().Perm())
+	}
+
+	signedBundle := filepath.Join(dir, "signed.bundle.json")
+	signOut := runCLI("export", "run_cli_2", "-o", signedBundle, "--sign-key", privPath, "--db", dbPath)
+	if !strings.Contains(signOut, "signed_by=") {
+		t.Fatalf("expected signed_by= in signed export output: %s", signOut)
+	}
+
+	verifyOut := runCLI("verify", signedBundle, "--pubkey", pubPath)
+	if !strings.Contains(verifyOut, "Verification PASS") || !strings.Contains(verifyOut, "signature=valid") {
+		t.Fatalf("unexpected verify output:\n%s", verifyOut)
+	}
+
+	verifyJSON := runCLI("verify", signedBundle, "--pubkey", pubPath, "--json")
+	var rep struct {
+		ChecksumValid  bool `json:"checksum_valid"`
+		ReplayValid    bool `json:"replay_valid"`
+		Signed         bool `json:"signed"`
+		SignatureValid bool `json:"signature_valid"`
+		TasksTotal     int  `json:"tasks_total"`
+		TasksCompleted int  `json:"tasks_completed"`
+	}
+	if err := json.Unmarshal([]byte(verifyJSON), &rep); err != nil {
+		t.Fatalf("verify --json did not emit a report: %v\n%s", err, verifyJSON)
+	}
+	if !rep.ChecksumValid || !rep.ReplayValid || !rep.Signed || !rep.SignatureValid || rep.TasksTotal != 2 || rep.TasksCompleted != 2 {
+		t.Fatalf("unexpected verify report: %+v", rep)
+	}
+
+	// Unsigned bundle verifies without a key but reports signature=absent.
+	unsignedVerify := runCLI("verify", bundlePath)
+	if !strings.Contains(unsignedVerify, "Verification PASS") || !strings.Contains(unsignedVerify, "signature=absent") {
+		t.Fatalf("unexpected unsigned verify output:\n%s", unsignedVerify)
+	}
+
+	// Wrong public key must fail verification (non-zero exit).
+	otherKeyBase := filepath.Join(dir, "attest-other")
+	runCLI("keygen", "-o", otherKeyBase)
+	badCmd := exec.Command(binPath, "verify", signedBundle, "--pubkey", otherKeyBase+".pub.pem")
+	badCmd.Dir = dir
+	if badOut, err := badCmd.CombinedOutput(); err == nil || !strings.Contains(string(badOut), "Verification FAIL") {
+		t.Fatalf("expected verify failure with wrong pubkey, err=%v out=%s", err, string(badOut))
+	}
+
+	// Tampered bundle must fail verification even with the correct key.
+	tamperedPath := filepath.Join(dir, "tampered.bundle.json")
+	tamperedRaw, err := os.ReadFile(signedBundle)
+	if err != nil {
+		t.Fatalf("read signed bundle: %v", err)
+	}
+	var tamperedDoc map[string]any
+	if err := json.Unmarshal(tamperedRaw, &tamperedDoc); err != nil {
+		t.Fatalf("unmarshal bundle for tampering: %v", err)
+	}
+	tamperedDoc["run"].(map[string]any)["status"] = "FAILED"
+	tamperedRaw, err = json.Marshal(tamperedDoc)
+	if err != nil {
+		t.Fatalf("remarshal tampered bundle: %v", err)
+	}
+	if err := os.WriteFile(tamperedPath, tamperedRaw, 0o644); err != nil {
+		t.Fatalf("write tampered bundle: %v", err)
+	}
+	tampCmd := exec.Command(binPath, "verify", tamperedPath, "--pubkey", pubPath)
+	tampCmd.Dir = dir
+	if tampOut, err := tampCmd.CombinedOutput(); err == nil || !strings.Contains(string(tampOut), "Verification FAIL") {
+		t.Fatalf("expected verify failure on tampered bundle, err=%v out=%s", err, string(tampOut))
+	}
+
 	// 7. Recurring schedule CLI: add -> list -> delete.
 	schedAdd := runCLI("schedule", "add", "nightly", "--cron", "0 2 * * *", "--workflow", wfPath, "--db", dbPath)
 	if !strings.Contains(schedAdd, `Scheduled "nightly"`) {

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Ed25519 Flight-Recorder Attestations (ADR-017):** Optional `signer_key_id` + `signature_ed25519` fields on `chronos.flight-bundle/v1` bundles binding a run's canonical payload to the exporting coordinator's key. `export.SignBundle`/`ExportBundleSigned`/`VerifyBundleSignature` with `ErrMissingSignature`, `ErrSignerKeyMismatch`, `ErrInvalidSignature`.
+- **Standalone Bundle Verification (ADR-017):** `chronos verify <bundle.json> [--pubkey key.pub.pem] [--json]` — offline, read-only, layered verification (format, checksum, workflow hash, deterministic replay, signature) emitting a machine-readable `VerificationReport` with per-check booleans and non-zero exit on failure. `chronos export --sign-key` produces signed bundles; `chronos keygen` generates PEM keypairs (private key written `0600`).
+- **Moat Register & Defensibility Docs:** Machine-readable `docs/moat-register.yaml`, `docs/strategy/` moat architecture + replication challenge, `docs/evaluation/` methodology + measured baselines, `docs/roadmap/DEFENSIBILITY_ROADMAP.md`, `docs/legal/IP_AND_LICENSING.md`.
 - **Auth Denial Prometheus Metric (`internal/metrics`, `internal/runtime`):** Added `chronos_auth_denied_total` Prometheus counter wired into `AuthMiddlewareWithAuditAndMetrics` and `Coordinator.Handler()`.
 - **Artifact Download Defense-in-Depth Headers (`internal/runtime`):** Added `Content-Disposition: attachment` and `Cache-Control: private, no-store` headers on binary artifact downloads.
 - **Dependabot Automation (`.github/dependabot.yml`):** Configured weekly Dependabot updates for `gomod` and `github-actions`.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -108,6 +109,10 @@ func run(args []string) error {
 		return cmdExport(args[1:])
 	case "import":
 		return cmdImport(args[1:])
+	case "verify":
+		return cmdVerify(args[1:])
+	case "keygen":
+		return cmdKeygen(args[1:])
 	case "trace":
 		return cmdTrace(args[1:])
 	case "schedule":
@@ -154,8 +159,10 @@ Usage:
   chronos branches [--db .chronos/chronos.db]
   chronos runs [--status RUNNING|COMPLETED|FAILED] [--coordinator http://127.0.0.1:7420]
   chronos merge <base_run> <branch_run> [--task id]... [--prefer-branch] [--apply] [--new-run-id id] [--coordinator http://127.0.0.1:7420] [--db .chronos/chronos.db]
-  chronos export <run_id> [-o bundle.json] [--redact] [--db .chronos/chronos.db]
+  chronos export <run_id> [-o bundle.json] [--redact] [--sign-key key.pem] [--db .chronos/chronos.db]
   chronos import <bundle.json> [--run-id id] [--db .chronos/chronos.db]
+  chronos verify <bundle.json> [--pubkey key.pub.pem] [--json]
+  chronos keygen [-o key]   (writes key.pem and key.pub.pem)
   chronos trace <run_id> [-o trace.json] [--db .chronos/chronos.db]
   chronos schedule <add|list|delete> ... [--db .chronos/chronos.db]
   chronos gc [--older-than 168h] [--dry-run] [--vacuum] [--db .chronos/chronos.db]
@@ -1183,11 +1190,12 @@ func cmdExport(args []string) error {
 	dbPath := fs.String("db", defaultDBPath, "SQLite WAL journal path")
 	outPath := fs.String("o", "", "output bundle file path (default stdout)")
 	redact := fs.Bool("redact", false, "redact sensitive keys in exported event payloads")
+	signKeyPath := fs.String("sign-key", "", "Ed25519 PKCS8 PEM private key to attest the bundle (see chronos keygen)")
 	if err := parseFlagsAnyOrder(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 {
-		return fmt.Errorf("usage: chronos export <run_id> [-o bundle.json] [--redact] [--db %s]", defaultDBPath)
+		return fmt.Errorf("usage: chronos export <run_id> [-o bundle.json] [--redact] [--sign-key key.pem] [--db %s]", defaultDBPath)
 	}
 	st, err := sqlite.OpenReadOnly(*dbPath)
 	if err != nil {
@@ -1202,19 +1210,139 @@ func cmdExport(args []string) error {
 	if *redact {
 		bundle.Events = engine.RedactEvents(bundle.Events)
 	}
+	if *signKeyPath != "" {
+		priv, err := export.LoadPrivateKeyFile(*signKeyPath)
+		if err != nil {
+			return err
+		}
+		if err := export.SignBundle(bundle, priv); err != nil {
+			return err
+		}
+	}
 	raw, err := json.MarshalIndent(bundle, "", "  ")
 	if err != nil {
 		return err
+	}
+	sigNote := ""
+	if bundle.SignerKeyID != "" {
+		sigNote = fmt.Sprintf(" signed_by=%s", bundle.SignerKeyID)
 	}
 	if *outPath != "" {
 		if err := os.WriteFile(*outPath, raw, 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("Exported flight-recorder bundle for %s (%d events, sha256=%s) -> %s\n",
-			bundle.Run.RunID, len(bundle.Events), bundle.ChecksumSHA256[:12], *outPath)
+		fmt.Printf("Exported flight-recorder bundle for %s (%d events, sha256=%s%s) -> %s\n",
+			bundle.Run.RunID, len(bundle.Events), bundle.ChecksumSHA256[:12], sigNote, *outPath)
 		return nil
 	}
 	fmt.Println(string(raw))
+	return nil
+}
+
+// cmdVerify validates a flight-recorder bundle file without mutating any store:
+// format version, SHA-256 checksum, embedded workflow DAG hash, deterministic
+// replay invariants, and (when --pubkey is given) the Ed25519 attestation
+// signature. It emits either a human-readable verdict or the machine-readable
+// VerificationReport, and exits non-zero on any failed check.
+func cmdVerify(args []string) error {
+	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
+	pubKeyPath := fs.String("pubkey", "", "Ed25519 PKIX PEM public key; requires the bundle signature to verify against it")
+	jsonOut := fs.Bool("json", false, "emit the machine-readable verification report as JSON")
+	if err := parseFlagsAnyOrder(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return fmt.Errorf("usage: chronos verify <bundle.json> [--pubkey key.pub.pem] [--json]")
+	}
+	raw, err := os.ReadFile(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	var bundle export.FlightBundle
+	if err := json.Unmarshal(raw, &bundle); err != nil {
+		return fmt.Errorf("parse bundle JSON: %w", err)
+	}
+
+	var pub ed25519.PublicKey
+	if *pubKeyPath != "" {
+		pub, err = export.LoadPublicKeyFile(*pubKeyPath)
+		if err != nil {
+			return err
+		}
+	}
+
+	rep, verifyErr := export.InspectBundle(&bundle, pub)
+	if *jsonOut {
+		out, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(out))
+		return verifyErr
+	}
+
+	status := "PASS"
+	if verifyErr != nil {
+		status = "FAIL"
+	}
+	sigStatus := "absent"
+	switch {
+	case rep.SignatureValid:
+		sigStatus = fmt.Sprintf("valid (signer=%s)", rep.SignerKeyID)
+	case rep.Signed:
+		sigStatus = "invalid"
+	}
+	fmt.Printf("Verification %s\n", status)
+	fmt.Printf("  run=%s workflow=%s status=%s\n", rep.RunID, rep.WorkflowName, rep.FinalStatus)
+	fmt.Printf("  format=%s checksum=%s workflow_hash=%s replay=%s\n",
+		rep.FormatVersion, okStr(rep.ChecksumValid), okStr(rep.WorkflowHashValid), okStr(rep.ReplayValid))
+	fmt.Printf("  events=%d tasks=%d/%d checkpoints=%d ambiguous=%d\n",
+		rep.Events, rep.TasksCompleted, rep.TasksTotal, rep.Checkpoints, rep.AmbiguousEvents)
+	fmt.Printf("  signature=%s\n", sigStatus)
+	for _, e := range rep.Errors {
+		fmt.Printf("  error: %s\n", e)
+	}
+	return verifyErr
+}
+
+func okStr(ok bool) string {
+	if ok {
+		return "ok"
+	}
+	return "FAILED"
+}
+
+// cmdKeygen generates a fresh Ed25519 attestation keypair for signing
+// flight-recorder bundles. It writes <base>.pem (PKCS8 private, mode 0600) and
+// <base>.pub.pem (PKIX public, mode 0644).
+func cmdKeygen(args []string) error {
+	fs := flag.NewFlagSet("keygen", flag.ContinueOnError)
+	base := fs.String("o", "chronos-attest", "output key file base path")
+	if err := parseFlagsAnyOrder(fs, args); err != nil {
+		return err
+	}
+	pub, priv, err := export.GenerateKeypair()
+	if err != nil {
+		return err
+	}
+	privPEM, err := export.EncodePrivateKeyPEM(priv)
+	if err != nil {
+		return err
+	}
+	pubPEM, err := export.EncodePublicKeyPEM(pub)
+	if err != nil {
+		return err
+	}
+	privPath := *base + ".pem"
+	pubPath := *base + ".pub.pem"
+	if err := os.WriteFile(privPath, privPEM, 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(pubPath, pubPEM, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("Wrote Ed25519 attestation keypair: %s (private), %s (public), key_id=%s\n",
+		privPath, pubPath, export.PublicKeyID(pub))
 	return nil
 }
 
