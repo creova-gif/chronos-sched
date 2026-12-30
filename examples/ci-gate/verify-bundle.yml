@@ -1,0 +1,51 @@
+# verify-bundle.yml — drop-in GitHub Actions gate for flight-bundle evidence.
+#
+# Shape: your pipeline produces a signed bundle (export from your chronos
+# deployment), then this job verifies it against a PINNED Ed25519 public key.
+# The build fails unless format, checksum, workflow hash, and signature all
+# verify — unsigned or tampered evidence cannot slip through as "passing".
+#
+# Adapt three spots marked <ADAPT>:
+#   1. how the bundle reaches this job (artifact, object store, or inline export)
+#   2. where the pinned public key lives (never the private key — it stays
+#      on the coordinator host, POLICIES §9 / OPERATIONS §6)
+#   3. where you vendor tools/verify.py from (pin to a tagged release commit)
+
+name: flight-bundle-evidence
+on:
+  workflow_call:            # call from your pipeline, or:
+  pull_request:             # <ADAPT> trigger to taste
+
+jobs:
+  verify-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # <ADAPT 1> Produce or fetch the bundle under test. Two common shapes:
+      #   a) downloaded from your chronos coordinator/object store
+      #   b) exported in a previous job and passed as a workflow artifact:
+      - name: Fetch evidence bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: flight-bundle
+          path: evidence/
+
+      # <ADAPT 2> Pinned verifier key — commit the PUBLIC key to the repo so a
+      # compromised CI secret can't substitute its own signer. Alternatively
+      # inject via secrets and compare a SHA-256 fingerprint.
+      - name: Pin verifier public key
+        run: cp ci/keys/chronos-attest.pub.pem attest.pub.pem
+
+      # <ADAPT 3> Vendor tools/verify.py (zero deps, stdlib-only Python ≥3.9).
+      - name: Vendor reference verifier
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/creova-gif/chronos-sched/<TAG_OR_SHA>/tools/verify.py" \
+            -o verify.py
+
+      - name: Verify bundle (gate)
+        run: |
+          python3 verify.py evidence/run.bundle.json \
+            --pubkey attest.pub.pem --json
+        # Exit 1 => build fails: any of format/checksum/workflow_hash/signature
+        # failed, or the bundle was unsigned (--pubkey implies require-signed).

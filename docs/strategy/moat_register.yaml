@@ -30,6 +30,8 @@ primary_moats:
       - Zero-dependency Python reference verifier (tools/verify.py)
       - Live-journal verification endpoint + web-console Verify action
         (GET /v1/runs/{id}/verify)
+      - Drop-in CI gate example + design-partner onboarding pack
+        (examples/ci-gate/, docs/ONBOARDING.md)
     code_locations:
       - internal/export/bundle.go
       - internal/export/attest.go
@@ -44,13 +46,14 @@ primary_moats:
       - internal/runtime/verify_http_test.go (endpoint: valid/failed/404/tenant)
       - docs/adr/017-signed-flight-recorder-attestations.md
     risks:
-      - Key custody UX is operator-managed; no rotation/re-attestation flow yet
+      - Key custody UX is operator-managed; rotation/re-attestation ceremony
+        documented in docs/OPERATIONS.md §6 but not yet partner-exercised
       - Standard needs third-party adoption to compound (M4+) — engineering
         cannot manufacture that
     next_milestone: >
-      Seed external adoption (reference SDKs, CI gate examples, auditor-facing
-      verification walkthrough) toward M4 — engineering cannot manufacture
-      third-party adoption, only remove friction from it.
+      A design partner gating a real pipeline on verified bundles
+      (examples/ci-gate/ + docs/ONBOARDING.md remove the friction; adoption
+      itself is external).
 
   - id: MOAT-REPLAY-TIMELINE
     category: process_power + switching_costs

@@ -273,6 +273,7 @@ func main() {
 - [ADR-017: Signed Flight-Recorder Attestations & Standalone Bundle Verification](docs/adr/017-signed-flight-recorder-attestations.md)
 - [OpenAPI 3.1 Specification](docs/api/openapi.yaml)
 - [Deployment Runbook](docs/DEPLOYMENT.md)
+- [Design-Partner Onboarding](docs/ONBOARDING.md) — 15-minute eval path + CI-gate example (`examples/ci-gate/`)
 - [Operations Runbook](docs/OPERATIONS.md)
 - [Flight-Bundle Verification Spec](docs/spec/FLIGHT_BUNDLE_V1.md)
 - [Threat Model](docs/THREAT_MODEL.md)
