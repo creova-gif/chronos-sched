@@ -143,5 +143,31 @@ tasks:
 		if !coord.IsWorkerDraining(workerID) {
 			t.Fatal("IsWorkerDraining(workerID) = false, want true")
 		}
+
+		// Regression: a heartbeat must not clear the drain flag — previously the
+		// handler rebuilt WorkerInfo with Draining=false, so a drained worker
+		// silently resumed leasing on its next beat.
+		hbBody, _ := json.Marshal(HeartbeatRequest{WorkerID: workerID, PID: 1234, Concurrency: 2})
+		hbReq := httptest.NewRequest(http.MethodPost, "/v1/workers/heartbeat", bytes.NewReader(hbBody))
+		hbRec := httptest.NewRecorder()
+		coord.handleWorkerHeartbeat(hbRec, hbReq)
+		if hbRec.Code != http.StatusOK {
+			t.Fatalf("heartbeat status = %d, want 200; body=%s", hbRec.Code, hbRec.Body.String())
+		}
+		if !coord.IsWorkerDraining(workerID) {
+			t.Fatal("IsWorkerDraining(workerID) = false after heartbeat, want true")
+		}
+
+		// ...and the draining worker must receive no further leases.
+		rePollReq := httptest.NewRequest(http.MethodPost, "/v1/workers/poll", bytes.NewReader(pollBody))
+		rePollRec := httptest.NewRecorder()
+		coord.handleWorkerPoll(rePollRec, rePollReq)
+		var rePoll LeasePollResponse
+		if err := json.Unmarshal(rePollRec.Body.Bytes(), &rePoll); err != nil {
+			t.Fatalf("unmarshal post-drain LeasePollResponse: %v", err)
+		}
+		if rePoll.Lease != nil {
+			t.Fatalf("draining worker received a lease after heartbeat: %+v", rePoll.Lease)
+		}
 	})
 }

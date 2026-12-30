@@ -26,7 +26,7 @@
 | R-06 | DoS via request floods or giant bodies | 4 | 3 | 12 | Per-tenant rate limits, run quota, 2 MiB body cap, artifact size cap | L2×I2=4 | Accept + monitor `/metrics` |
 | R-07 | In-flight run deletion → silent journal hole | 2 | 4 | 8 | DELETE refuses non-terminal runs and lineage parents (409) | L1×I3=3 | Accept — behavior tested |
 | R-08 | Malicious/buggy worker corrupts execution | 3 | 4 | 12 | Fencing tokens + last-writer seq checks + lease TTL (ADR-001); worker panic → task failure | L2×I3=6 | Monitor; worker identity attestation is a roadmap item |
-| R-09 | Secrets/PII embedded in task payloads reach logs/bundles | 4 | 4 | 16 | `--redact` scrubbing on history/export; panic-to-500 sanitization; artifact bytes never logged | L3×I3=9 | Policy: payloads must not carry secrets (POLICIES §4); consider default-redact on export — open item |
+| R-09 | Secrets/PII embedded in task payloads reach logs/bundles | 4 | 4 | 16 | `--redact` **default-on** on export bundles (self-consistent checksum over redacted content); `SuspectSecret` warn-tripwire on artifact PUT (`X-Chronos-Warning` + `artifact_secret_suspect` audit); panic-to-500 sanitization; artifact bytes never logged | L2×I3=6 | Policy: payloads must not carry secrets (POLICIES §4); residual = key-name heuristics only |
 | R-10 | SQLite journal corruption or unavailability | 2 | 4 | 8 | WAL mode, fencing, crash-recovery tests (<5s), HA lease option | L2×I3=6 | Publish backup/restore runbook (config gap b); HA for deployments needing it |
 | R-11 | Supply-chain compromise via Go deps | 3 | 4 | 12 | `go.sum`, Dependabot weekly, `govulncheck` CI gate | L2×I3=6 | Add `gosec` SAST; review release signing |
 | R-12 | Audit log tampering at rest | 2 | 4 | 8 | Logs stream to stdout — custody is platform's; flight bundles signed | L2×I3=6 | Recommend log shipping to append-only sink (runbook); bundle chain-of-custody is product-side |
@@ -51,7 +51,7 @@
 
 ## Top treatment actions (ordered)
 
-1. **R-09** — evaluate default `--redact` on export bundles; add secret-detection warn on artifact put (code, cheap)
+1. **R-09** — shipped: default-redact export + artifact secret warn-tripwire
 2. **R-01** — OIDC shipped (ADR-019); remaining: claim→tenant authorization mapping + mTLS passthrough
 3. **R-18** — calendar the first internal audit (external; cannot self-close)
 4. **R-17** — TLS termination runbook → formal requirement in deployment docs (config gap)

@@ -201,3 +201,33 @@ func TestArtifactDownloadSecurityHeaders(t *testing.T) {
 		t.Fatalf("safeAttachmentFilename control chars: got %q, want %q", got, "ab.txt")
 	}
 }
+
+func TestArtifactPutSecretWarning(t *testing.T) {
+	mux := newArtifactsHTTPTestMux(t)
+
+	// Artifact carrying PEM private-key material still stores (warn-only) but
+	// surfaces X-Chronos-Warning so ops can rotate/purge.
+	leaky := []byte("report\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA...\n-----END RSA PRIVATE KEY-----\n")
+	rec := doArtifactJSONRequest(t, mux, http.MethodPost, "/v1/runs/run-leak/tasks/t1/artifacts", PutArtifactRequest{
+		Name:       "leaky-report.txt",
+		DataBase64: base64.StdEncoding.EncodeToString(leaky),
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("PUT leaky artifact status: got %d, want %d (%s)", rec.Code, http.StatusCreated, rec.Body.String())
+	}
+	if got := rec.Header().Get("X-Chronos-Warning"); got == "" {
+		t.Fatal("expected X-Chronos-Warning header on suspect artifact")
+	}
+
+	// Clean artifact produces no warning header.
+	clean := doArtifactJSONRequest(t, mux, http.MethodPost, "/v1/runs/run-leak/tasks/t1/artifacts", PutArtifactRequest{
+		Name:       "clean.txt",
+		DataBase64: base64.StdEncoding.EncodeToString([]byte("all good")),
+	})
+	if clean.Code != http.StatusCreated {
+		t.Fatalf("PUT clean artifact status: got %d (%s)", clean.Code, clean.Body.String())
+	}
+	if got := clean.Header().Get("X-Chronos-Warning"); got != "" {
+		t.Fatalf("unexpected X-Chronos-Warning on clean artifact: %q", got)
+	}
+}

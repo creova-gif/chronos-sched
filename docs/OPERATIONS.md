@@ -40,6 +40,11 @@ Keep per-run evidence bundles independent of the journal file:
 ```bash
 chronos export <run_id> --db /var/lib/chronos/chronos.db \
   -o evidence-<run_id>.bundle.json --sign-key /secrets/attest.pem
+
+# Note: export redacts sensitive-key payload values by default (R-09). The
+# bundle stays self-consistent — checksum/signature cover the redacted
+# content and the bundle is marked "redacted": true. Add --redact=false
+# when a full-fidelity internal archive is required.
 ```
 
 ## 3. Restore & recovery drill
@@ -112,7 +117,9 @@ chronos keygen -o attest-2025Q2        # → .pem (0600) + .pub.pem; prints key_
 # 2. Re-attest every run still under evidentiary need. Re-exporting with the
 #    new key produces a fresh attestation over the same canonical payload —
 #    checksum_sha256 is unchanged, only signer_key_id + signature change.
-chronos export run_001 --db /var/lib/chronos/chronos.db \
+#    (--redact=false keeps byte-parity with pre-existing full-fidelity
+#    bundles; a redacted re-export is also valid but produces a NEW checksum.)
+chronos export run_001 --db /var/lib/chronos/chronos.db --redact=false \
   -o run_001.bundle.v2.json --sign-key attest-2025Q2.pem
 chronos verify run_001.bundle.v2.json --pubkey attest-2025Q2.pub.pem --json
 
@@ -145,8 +152,9 @@ Semantics verifiers must understand:
 # Freeze: drain workers to quiesce new work, NOT to stop verification.
 chronos worker drain <worker_id>
 
-# Preserve: export involved runs BEFORE any gc/delete touches them.
-chronos export <run_id> --db /var/lib/chronos/chronos.db \
+# Preserve: export involved runs BEFORE any gc/delete touches them
+# (full fidelity for forensics → --redact=false; the export stays internal).
+chronos export <run_id> --db /var/lib/chronos/chronos.db --redact=false \
   -o incident-<date>-<run_id>.bundle.json --sign-key /secrets/attest.pem
 chronos verify incident-*.bundle.json --pubkey attest.pub.pem --json
 

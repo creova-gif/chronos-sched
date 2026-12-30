@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/creova-gif/chronos-sched/internal/engine"
 	"github.com/creova-gif/chronos-sched/internal/store"
 )
 
@@ -66,6 +67,15 @@ func (c *Coordinator) handlePutArtifact(w http.ResponseWriter, r *http.Request) 
 			Error: fmt.Sprintf("artifact exceeds max size of %d bytes", maxArtifactBytes),
 		})
 		return
+	}
+
+	// Warn-only secret tripwire (R-09): artifacts often carry task reports that
+	// accidentally embed credentials. Store proceeds — the hit is audited at
+	// WARN and surfaced to the caller so ops can rotate/purge.
+	if match, ok := engine.SuspectSecret(data); ok {
+		c.auditLog(r.Context(), "artifact_secret_suspect", "warn", TenantFromContext(r.Context()), runID, "",
+			fmt.Sprintf("task_id=%s name=%s matched=%q", taskID, req.Name, match))
+		w.Header().Set("X-Chronos-Warning", "artifact contains possible credential material; rotate if real")
 	}
 
 	rec, err := artStore.PutArtifact(r.Context(), store.ArtifactRecord{

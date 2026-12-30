@@ -24,6 +24,7 @@ Top-level JSON object, encoded UTF-8.
 | `checksum_sha256` | string | yes | Lowercase hex SHA-256 of the canonical payload (§4) |
 | `signer_key_id` | string | no | First 16 hex chars of SHA-256(public key) — a fingerprint, not a secret |
 | `signature_ed25519` | string | no | Lowercase hex Ed25519 signature over the canonical payload bytes (§5) |
+| `redacted` | boolean | no | When true, event payloads were scrubbed of sensitive-key values (`"[REDACTED]"` substitutions) **before** the checksum was computed — the bundle remains self-consistent: checksum, signature, and replay all cover the redacted content. Verifiers MUST NOT treat redaction as tampering. |
 
 Decoders MUST ignore unknown top-level fields (forward compatibility).
 

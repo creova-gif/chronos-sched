@@ -28,7 +28,7 @@ func logSecurityAudit(ctx context.Context, logger *slog.Logger, action, outcome,
 		return
 	}
 	level := slog.LevelInfo
-	if outcome == "denied" {
+	if outcome == "denied" || outcome == "warn" {
 		level = slog.LevelWarn
 	}
 	logger.LogAttrs(

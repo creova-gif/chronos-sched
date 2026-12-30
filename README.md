@@ -130,7 +130,7 @@ chronos merge run_001 run_002 --prefer-branch --apply
 chronos branches
 
 # Export portable SHA-256 flight-recorder bundles and Perfetto / Chrome Trace timelines
-chronos export run_001 -o crash.bundle.json
+chronos export run_001 -o crash.bundle.json   # redacts sensitive payload keys by default; --redact=false for full fidelity
 chronos import crash.bundle.json --run-id run_repro
 chronos trace run_001 -o trace.json
 
