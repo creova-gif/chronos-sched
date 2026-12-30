@@ -174,6 +174,7 @@ chronos version
 
 # Tenant offboarding: dissolve a tenant and all of its run-scoped data (audited)
 chronos tenant offboard acme --confirm acme
+chronos tenant analytics --tenant acme    # per-tenant failure taxonomy, retry pressure, DLQ reasons
 ```
 
 ### 5. Embedded Web Console

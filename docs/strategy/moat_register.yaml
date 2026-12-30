@@ -119,14 +119,19 @@ secondary_moats:
       Accumulate privacy-preserving, per-tenant run analytics (failure
       taxonomies, duration distributions, retry patterns) that compound into
       scheduling heuristics and cross-deployment benchmarks — opt-in only.
-    status: M0_hypothesis
-    evidence: []
+    status: M1_research
+    evidence:
+      - GET /v1/tenants/{id}/analytics — local-only per-tenant rollup
+        (internal/store/sqlite/rollup.go, internal/runtime/rollup_http.go)
+      - internal/store/sqlite/rollup_test.go + internal/runtime/rollup_http_test.go
+        (taxonomy grouping, default-tenant fallback, cross-tenant denial)
     risks:
       - Requires real production volume; premature infra risks slop
       - Must be tenant-local by default; cross-tenant needs explicit consent
     next_milestone: >
-      Per-tenant failure-taxonomy rollup (local, no sharing) as M1 research;
-      collect task outcome classes from journal events.
+      Duration distributions + scheduling-heuristic feedback loop from the
+      same local rollups; cross-deployment benchmarks remain opt-in only and
+      need a consent mechanism — that is the M2 bar.
 
   - id: MOAT-COST-EFC
     category: scale_economies

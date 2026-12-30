@@ -309,6 +309,45 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/tenants/{id}/analytics:
+    get:
+      summary: Per-tenant run-intelligence rollup
+      description: >-
+        Local-only aggregation over the tenant's journal: run status
+        distribution, task-outcome failure taxonomy (TASK_FAILED,
+        LEASE_EXPIRED, TASK_OUTCOME_AMBIGUOUS, STALE_FENCING_TOKEN grouped by
+        normalized error class), retry pressure, and dead-letter reasons.
+        Aggregate-only — no payloads or timestamps. Self-scoped: the path
+        tenant must equal the request's X-Chronos-Tenant (or "default" when
+        absent); cross-tenant reads return 403.
+      operationId: getTenantAnalytics
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Tenant ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tenant run rollup
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantRunRollup"
+        "403":
+          description: Cross-tenant read denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          description: Store does not support analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/runs/{id}/events:
     get:
       summary: Stream run events via Server-Sent Events (SSE)
@@ -1618,6 +1657,58 @@ components:
           type: array
           items:
             type: string
+
+    TenantRunRollup:
+      type: object
+      required: [tenant_id, runs_total, runs_by_status, failure_events, failure_classes, retried_tasks, max_attempt, dead_letters]
+      properties:
+        tenant_id:
+          type: string
+        runs_total:
+          type: integer
+          format: int64
+        runs_by_status:
+          type: object
+          additionalProperties:
+            type: integer
+        failure_events:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Outcome-class event counts (TASK_FAILED, LEASE_EXPIRED, TASK_OUTCOME_AMBIGUOUS, STALE_FENCING_TOKEN)
+        failure_classes:
+          type: array
+          items:
+            type: object
+            required: [event_type, task_id, error_class, count, will_retry]
+            properties:
+              event_type:
+                type: string
+              task_id:
+                type: string
+              error_class:
+                type: string
+                description: Normalized first-line error/reason text, capped at 120 chars
+              count:
+                type: integer
+                format: int64
+              will_retry:
+                type: integer
+                format: int64
+        retried_tasks:
+          type: integer
+          format: int64
+          description: Distinct tasks leased more than once
+        max_attempt:
+          type: integer
+          format: int64
+        dead_letters:
+          type: integer
+          format: int64
+        dead_letter_reasons:
+          type: object
+          additionalProperties:
+            type: integer
 
     WorkerRegisterRequest:
       type: object
