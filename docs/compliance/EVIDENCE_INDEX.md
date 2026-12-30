@@ -22,7 +22,7 @@
 |---|---|
 | "Show the security audit trail" | `audit=true` slog records — actions: `auth_bearer`, `tenant_access`, `task_approval`, `dlq_requeue`, `workflow_submit`, `run_pause|resume|cancel`, `run_fork`, `run_merge`, `worker_drain`, `artifact_put`, `run_delete`, `tenant_dissolve` |
 | "Show monitoring" | `GET /metrics` (Prometheus, ADR-005), `/healthz`, `/readyz`; `chronos doctor` posture checks |
-| "Show tamper-evident records" | `internal/export/{bundle,attest}.go` — SHA-256 checksum + Ed25519 signature + deterministic replay proof; `attest_test.go` (tamper → fail) |
+| "Show tamper-evident records" | `internal/export/{bundle,attest}.go` — SHA-256 checksum + Ed25519 signature + deterministic replay proof; `attest_test.go` (tamper → fail); published spec `docs/spec/FLIGHT_BUNDLE_V1.md` + third-party verifier `tools/verify.py` |
 | "Show incident intake" | `SECURITY.md` — advisory channel, 48h SLA, scope list |
 | "Show threat modeling" | `docs/THREAT_MODEL.md` + per-change ADRs (`docs/adr/`) |
 

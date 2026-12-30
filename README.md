@@ -137,6 +137,11 @@ chronos trace run_001 -o trace.json
 chronos keygen -o coordinator-attest        # writes .pem (0600) + .pub.pem
 chronos export run_001 -o run.bundle.json --sign-key coordinator-attest.pem
 chronos verify run.bundle.json --pubkey coordinator-attest.pub.pem --json
+
+# Third parties can verify without the Go toolchain — zero-dependency
+# Python reference verifier (format, checksum, workflow hash, Ed25519).
+# Spec: docs/spec/FLIGHT_BUNDLE_V1.md
+python3 tools/verify.py run.bundle.json --pubkey coordinator-attest.pub.pem
 ```
 
 ### 4. Schedules, Approvals, Artifacts, DLQ & Operations
