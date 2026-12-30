@@ -177,7 +177,7 @@ Usage:
   chronos branches [--db .chronos/chronos.db]
   chronos runs [--status RUNNING|COMPLETED|FAILED] [--coordinator http://127.0.0.1:7420]
   chronos merge <base_run> <branch_run> [--task id]... [--prefer-branch] [--apply] [--new-run-id id] [--coordinator http://127.0.0.1:7420] [--db .chronos/chronos.db]
-  chronos export <run_id> [-o bundle.json] [--redact] [--sign-key key.pem] [--db .chronos/chronos.db]
+  chronos export <run_id> [-o bundle.json] [--redact=false] [--sign-key key.pem] [--db .chronos/chronos.db]
   chronos import <bundle.json> [--run-id id] [--db .chronos/chronos.db]
   chronos verify <bundle.json> [--pubkey key.pub.pem] [--json]
   chronos keygen [-o key]   (writes key.pem and key.pub.pem)
@@ -1336,13 +1336,13 @@ func cmdExport(args []string) error {
 	fs := flag.NewFlagSet("export", flag.ContinueOnError)
 	dbPath := fs.String("db", defaultDBPath, "SQLite WAL journal path")
 	outPath := fs.String("o", "", "output bundle file path (default stdout)")
-	redact := fs.Bool("redact", false, "redact sensitive keys in exported event payloads")
+	redact := fs.Bool("redact", true, "redact sensitive keys in exported event payloads (default on; pass --redact=false for full-fidelity internal archives)")
 	signKeyPath := fs.String("sign-key", "", "Ed25519 PKCS8 PEM private key to attest the bundle (see chronos keygen)")
 	if err := parseFlagsAnyOrder(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 {
-		return fmt.Errorf("usage: chronos export <run_id> [-o bundle.json] [--redact] [--sign-key key.pem] [--db %s]", defaultDBPath)
+		return fmt.Errorf("usage: chronos export <run_id> [-o bundle.json] [--redact=false] [--sign-key key.pem] [--db %s]", defaultDBPath)
 	}
 	st, err := sqlite.OpenReadOnly(*dbPath)
 	if err != nil {
@@ -1350,12 +1350,9 @@ func cmdExport(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	bundle, err := export.ExportBundle(context.Background(), st, fs.Arg(0))
+	bundle, err := export.ExportBundleWithOptions(context.Background(), st, fs.Arg(0), export.ExportOptions{Redact: *redact})
 	if err != nil {
 		return err
-	}
-	if *redact {
-		bundle.Events = engine.RedactEvents(bundle.Events)
 	}
 	if *signKeyPath != "" {
 		priv, err := export.LoadPrivateKeyFile(*signKeyPath)
@@ -1378,8 +1375,8 @@ func cmdExport(args []string) error {
 		if err := os.WriteFile(*outPath, raw, 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("Exported flight-recorder bundle for %s (%d events, sha256=%s%s) -> %s\n",
-			bundle.Run.RunID, len(bundle.Events), bundle.ChecksumSHA256[:12], sigNote, *outPath)
+		fmt.Printf("Exported flight-recorder bundle for %s (%d events, sha256=%s%s redacted=%v) -> %s\n",
+			bundle.Run.RunID, len(bundle.Events), bundle.ChecksumSHA256[:12], sigNote, *redact, *outPath)
 		return nil
 	}
 	fmt.Println(string(raw))

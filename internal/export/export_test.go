@@ -1,6 +1,7 @@
 package export
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -432,5 +433,111 @@ func TestToChromeTrace(t *testing.T) {
 		if _, hasTs := ev["ts"]; !hasTs {
 			t.Fatalf("instant event %q missing ts", wantInstant)
 		}
+	}
+}
+
+func TestExportBundleRedactedRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	srcDB, err := sqlite.Open(filepath.Join(t.TempDir(), "redact-src.db"))
+	if err != nil {
+		t.Fatalf("open src db: %v", err)
+	}
+	defer func() { _ = srcDB.Close() }()
+
+	dag, err := engine.ParseDAG([]byte(testWorkflowYAML))
+	if err != nil {
+		t.Fatalf("ParseDAG: %v", err)
+	}
+	baseTime := time.Unix(0, 1_700_000_000_000_000_000).UTC()
+	runID := "run-redact-1"
+	state := engine.NewRunState(dag, runID)
+
+	step := func(cmd engine.Command, ts time.Time) {
+		t.Helper()
+		expectedLast := state.LastSeq
+		evs, _, err := engine.Step(dag, state, cmd, ts)
+		if err != nil {
+			t.Fatalf("Step %T: %v", cmd, err)
+		}
+		for _, ev := range evs {
+			if err := engine.Apply(state, ev); err != nil {
+				t.Fatalf("Apply %s: %v", ev.Type, err)
+			}
+		}
+		if err := srcDB.Append(ctx, runID, expectedLast, evs, state.Status); err != nil {
+			t.Fatalf("Append %T: %v", cmd, err)
+		}
+	}
+
+	events, _, err := engine.Step(dag, state, engine.CmdStartRun{RunID: runID}, baseTime)
+	if err != nil {
+		t.Fatalf("Step StartRun: %v", err)
+	}
+	for _, ev := range events {
+		if err := engine.Apply(state, ev); err != nil {
+			t.Fatalf("Apply start: %v", err)
+		}
+	}
+	rec := store.RunRecord{
+		RunID:        runID,
+		WorkflowName: dag.Spec.Name,
+		WorkflowHash: dag.WorkflowHash,
+		WorkflowYAML: testWorkflowYAML,
+		Status:       state.Status,
+		CreatedAtNs:  baseTime.UnixNano(),
+	}
+	if err := srcDB.CreateRun(ctx, rec, events); err != nil {
+		t.Fatalf("CreateRun: %v", err)
+	}
+	step(engine.CmdLeaseNextTask{WorkerID: "w1", LeaseTTL: 3 * time.Second}, baseTime.Add(time.Millisecond))
+	step(engine.CmdMarkTaskStarted{TaskID: "fetch", WorkerID: "w1", FencingToken: 1}, baseTime.Add(2*time.Millisecond))
+	step(engine.CmdCompleteTask{TaskID: "fetch", WorkerID: "w1", FencingToken: 1,
+		Output: map[string]any{"rows": 42, "api_key": "AKIAIOSFODNN7EXAMPLE", "nested": map[string]any{"db_password": "hunter2"}}},
+		baseTime.Add(5*time.Millisecond))
+
+	bundle, err := ExportBundleWithOptions(ctx, srcDB, runID, ExportOptions{Redact: true})
+	if err != nil {
+		t.Fatalf("ExportBundleWithOptions: %v", err)
+	}
+	if !bundle.Redacted {
+		t.Fatal("bundle.Redacted = false, want true")
+	}
+	raw, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatalf("marshal bundle: %v", err)
+	}
+	if bytes.Contains(raw, []byte("AKIAIOSFODNN7EXAMPLE")) || bytes.Contains(raw, []byte("hunter2")) {
+		t.Fatal("redacted bundle still contains secret material")
+	}
+	if !bytes.Contains(raw, []byte(engine.RedactedValue)) {
+		t.Fatal("redacted bundle missing [REDACTED] markers")
+	}
+
+	// The checksum and replay cover the redacted content — import must succeed
+	// (regression: post-hoc redaction after checksum left bundles unimportable).
+	var decoded FlightBundle
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if err := VerifyBundle(&decoded); err != nil {
+		t.Fatalf("VerifyBundle redacted: %v", err)
+	}
+	dstDB, err := sqlite.Open(filepath.Join(t.TempDir(), "redact-dst.db"))
+	if err != nil {
+		t.Fatalf("open dst db: %v", err)
+	}
+	defer func() { _ = dstDB.Close() }()
+	if _, err := ImportBundle(ctx, dstDB, &decoded, "run-redact-imported"); err != nil {
+		t.Fatalf("ImportBundle redacted: %v", err)
+	}
+
+	// Unredacted export preserves the secret for full-fidelity archives.
+	full, err := ExportBundle(ctx, srcDB, runID)
+	if err != nil {
+		t.Fatalf("ExportBundle: %v", err)
+	}
+	fullRaw, _ := json.Marshal(full)
+	if !bytes.Contains(fullRaw, []byte("hunter2")) || full.Redacted {
+		t.Fatal("unredacted export should preserve payload content")
 	}
 }

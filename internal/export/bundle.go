@@ -38,6 +38,18 @@ type FlightBundle struct {
 	// Unsigned bundles remain fully valid: these fields attest provenance.
 	SignerKeyID      string `json:"signer_key_id,omitempty"`
 	SignatureEd25519 string `json:"signature_ed25519,omitempty"`
+
+	// Redacted reports that event payloads were scrubbed of sensitive keys
+	// ("[REDACTED]" substitutions) before the checksum and any attestation were
+	// computed — the bundle is self-consistent over its redacted content.
+	Redacted bool `json:"redacted,omitempty"`
+}
+
+// ExportOptions tunes ExportBundle output.
+type ExportOptions struct {
+	// Redact replaces sensitive-key values in event payloads with
+	// engine.RedactedValue before the checksum is computed.
+	Redact bool
 }
 
 type canonicalBundlePayload struct {
@@ -48,6 +60,13 @@ type canonicalBundlePayload struct {
 // ExportBundle loads a run record and its full resolved lineage event stream
 // from st, then signs the canonical JSON of (Run, Events) with SHA-256.
 func ExportBundle(ctx context.Context, st store.JournalStore, runID string) (*FlightBundle, error) {
+	return ExportBundleWithOptions(ctx, st, runID, ExportOptions{})
+}
+
+// ExportBundleWithOptions is ExportBundle with export-time transforms applied
+// before the checksum is computed — the resulting bundle stays self-consistent
+// (checksum, optional attestation, and replay all cover the same content).
+func ExportBundleWithOptions(ctx context.Context, st store.JournalStore, runID string, opts ExportOptions) (*FlightBundle, error) {
 	if st == nil {
 		return nil, fmt.Errorf("journal store is required")
 	}
@@ -63,6 +82,9 @@ func ExportBundle(ctx context.Context, st store.JournalStore, runID string) (*Fl
 	if err != nil {
 		return nil, fmt.Errorf("load run events %q: %w", runID, err)
 	}
+	if opts.Redact {
+		events = engine.RedactEvents(events)
+	}
 
 	checksum, err := computeChecksum(rec, events)
 	if err != nil {
@@ -75,6 +97,7 @@ func ExportBundle(ctx context.Context, st store.JournalStore, runID string) (*Fl
 		Run:            rec,
 		Events:         events,
 		ChecksumSHA256: checksum,
+		Redacted:       opts.Redact,
 	}, nil
 }
 
