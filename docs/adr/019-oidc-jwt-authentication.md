@@ -40,8 +40,8 @@ only the standard library:
   posture (govulncheck surface stays at the current three direct deps).
 - **mTLS termination in-process:** stronger client identity but requires the
   coordinator to serve TLS (cert lifecycle, rotation, HA termination
-  semantics). Still viable behind a TLS-terminating proxy that passes a
-  verified-identity header — future work, not mutually exclusive with OIDC.
+  semantics). Shipped as trusted-proxy verified-identity passthrough in
+  ADR-020 — complementary, not exclusive.
 - **JWT-only mode (no static fallback):** cleaner threat model but an IdP
   outage bricks the control plane; break-glass with an audited `static-token`
   actor is the safer operational default.
@@ -55,6 +55,5 @@ only the standard library:
   `https://` issuer URLs).
 - **Algorithm confusion:** each JWK's `kty` is checked against the token's
   `alg` before verification; `alg` values outside RS256/ES256/EdDSA reject.
-- **No claims→tenant mapping yet:** `sub` is identity-only; authorization is
-  still tenant-header + self-scoped checks. Claim-to-tenant binding is the
-  next step toward full SSO onboarding.
+- **Claims→tenant binding:** shipped in ADR-020 — `--oidc-tenant-claim`
+  names a JWT claim whose allowlist binds `X-Chronos-Tenant` (fail closed).

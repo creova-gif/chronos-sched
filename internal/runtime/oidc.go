@@ -27,13 +27,23 @@ type OIDCConfig struct {
 	Issuer   string
 	Audience string
 	Client   *http.Client // optional; defaults to a 10s-timeout client
+	// TenantClaim optionally names a JWT claim (string or string array, e.g.
+	// "chronos:tenants" or a mapped "groups") listing the tenant IDs the
+	// subject may access. When set, requests whose resolved X-Chronos-Tenant
+	// is not in the claim are denied with 403. A token without the claim
+	// gets zero tenants — fail closed.
+	TenantClaim string
 }
 
-// OIDCClaims are the validated claims extracted from an accepted JWT. Only
-// subject is consumed today (per-actor audit identity); iss/aud/exp are
-// validated internally.
+// OIDCClaims are the validated claims extracted from an accepted JWT.
+// Subject is the per-actor audit identity; Tenants carries the allowlist
+// extracted from OIDCConfig.TenantClaim when binding is configured.
+// TenantBound reports whether tenant enforcement is active — it is true
+// even when the token lacked the claim (empty allowlist → fail closed).
 type OIDCClaims struct {
-	Subject string
+	Subject     string
+	Tenants     []string
+	TenantBound bool
 }
 
 const (
@@ -46,10 +56,11 @@ const (
 // endpoint. Self-contained: discovery, JWKS fetch/cache, and RS256/ES256/
 // EdDSA verification over stdlib crypto — no new module dependencies.
 type OIDCValidator struct {
-	issuer   string
-	audience string
-	client   *http.Client
-	nowFn    func() time.Time
+	issuer      string
+	audience    string
+	tenantClaim string
+	client      *http.Client
+	nowFn       func() time.Time
 
 	mu      sync.Mutex
 	jwksURI string
@@ -65,10 +76,11 @@ func NewOIDCValidator(ctx context.Context, cfg OIDCConfig) (*OIDCValidator, erro
 		return nil, errors.New("oidc: issuer is required")
 	}
 	v := &OIDCValidator{
-		issuer:   issuer,
-		audience: cfg.Audience,
-		client:   cfg.Client,
-		nowFn:    time.Now,
+		issuer:      issuer,
+		audience:    cfg.Audience,
+		tenantClaim: strings.TrimSpace(cfg.TenantClaim),
+		client:      cfg.Client,
+		nowFn:       time.Now,
 	}
 	if v.client == nil {
 		v.client = &http.Client{Timeout: 10 * time.Second}
@@ -273,7 +285,37 @@ func (v *OIDCValidator) Validate(ctx context.Context, token string) (*OIDCClaims
 	if claims.NotBefore != 0 && now+int64(oidcClockSkew.Seconds()) < claims.NotBefore {
 		return nil, errors.New("oidc: token not yet valid")
 	}
-	return &OIDCClaims{Subject: claims.Subject}, nil
+	out := &OIDCClaims{Subject: claims.Subject, TenantBound: v.tenantClaim != ""}
+	if v.tenantClaim != "" {
+		out.Tenants = extractStringListClaim(claimsBytes, v.tenantClaim)
+	}
+	return out, nil
+}
+
+// extractStringListClaim reads a JWT claim that is either a JSON string or a
+// JSON array of strings (e.g. "chronos:tenants", "groups"). Absent or
+// differently-typed claims yield nil — treated as an empty allowlist.
+func extractStringListClaim(claimsBytes []byte, name string) []string {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(claimsBytes, &raw); err != nil {
+		return nil
+	}
+	val, ok := raw[name]
+	if !ok {
+		return nil
+	}
+	var single string
+	if err := json.Unmarshal(val, &single); err == nil {
+		if single == "" {
+			return nil
+		}
+		return []string{single}
+	}
+	var list []string
+	if err := json.Unmarshal(val, &list); err == nil {
+		return list
+	}
+	return nil
 }
 
 func verifyJWS(alg string, pub crypto.PublicKey, signed, sig []byte) error {

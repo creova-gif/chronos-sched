@@ -9,7 +9,8 @@
 
 | Auditor asks | Evidence artifact |
 |---|---|
-| "Show me authentication on the API" | `internal/runtime/auth.go` (constant-time bearer compare); `internal/runtime/oidc.go` (OIDC JWT validation via issuer JWKS, ADR-019); `--auth-token` / `--oidc-issuer` / `--oidc-audience`; `auth_test.go`, `oidc_test.go` |
+| "Show me authentication on the API" | `internal/runtime/auth.go` (constant-time bearer compare, `AuthMiddlewareWithConfig`); `internal/runtime/oidc.go` (OIDC JWT validation via issuer JWKS, ADR-019); `--auth-token` / `--oidc-issuer` / `--oidc-audience`; `auth_test.go`, `oidc_test.go` |
+| "Show me tenant authorization" | ADR-020 claim→tenant binding (`--oidc-tenant-claim`, `OIDCClaims.Tenants` allowlist → 403 `auth_tenant` denials); mTLS verified-identity passthrough (`--mtls-identity-header`/`--mtls-tenants-header`); `TestOIDCTenantClaimBinding`, `TestMTLSIdentityPassthrough` |
 | "Prove one tenant cannot read another's data" | `internal/runtime/tenant_authz.go` (404 non-leak); `tenant_isolation_test.go`, `tenant_authz_test.go` |
 | "Show privileged-action logging" | `internal/runtime/audit.go`; run any mutating op against a coordinator with `--auth-token` and capture `audit=true` JSON records; `audit_test.go` asserts the event set |
 | "Show me how a user/tenant is removed" | `DELETE /v1/tenants/{id}?confirm={id}` (`internal/runtime/delete_http.go`); `store.DeletionStore`; `deletion_test.go` + `delete_http_test.go` |

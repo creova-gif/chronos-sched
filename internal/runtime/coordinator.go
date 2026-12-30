@@ -27,6 +27,8 @@ type CoordinatorConfig struct {
 	Webhook                *WebhookNotifier
 	AuthToken              string
 	OIDC                   *OIDCValidator
+	MTLSIdentityHeader     string
+	MTLSTenantsHeader      string
 	Logger                 *slog.Logger
 	RateLimit              RateLimitConfig
 	MaxActiveRunsPerTenant int
@@ -593,7 +595,7 @@ func (c *Coordinator) Handler() http.Handler {
 	if rlCfg.OnLimited == nil {
 		rlCfg.OnLimited = c.metrics.IncRateLimited
 	}
-	return ObservabilityMiddleware(logger, SecurityHeadersMiddleware(TenantMiddleware(AuthMiddlewareWithOIDC(c.cfg.AuthToken, c.cfg.OIDC, logger, c.metrics.IncAuthDenied, RateLimitMiddleware(rlCfg, mux)))))
+	return ObservabilityMiddleware(logger, SecurityHeadersMiddleware(TenantMiddleware(AuthMiddlewareWithConfig(AuthConfig{Token: c.cfg.AuthToken, OIDC: c.cfg.OIDC, MTLSHeader: c.cfg.MTLSIdentityHeader, MTLSTenantsHeader: c.cfg.MTLSTenantsHeader}, logger, c.metrics.IncAuthDenied, RateLimitMiddleware(rlCfg, mux)))))
 }
 
 func (c *Coordinator) assignRunTenant(ctx context.Context, runID string) {

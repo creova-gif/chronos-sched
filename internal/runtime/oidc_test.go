@@ -243,3 +243,119 @@ func TestAuthMiddlewareWithOIDC(t *testing.T) {
 		t.Fatalf("missing bearer should deny: %d", rec.Code)
 	}
 }
+
+// buildClaimAuthMux wraps a stub handler that echoes the resolved actor in
+// TenantMiddleware(AuthMiddlewareWithConfig(...)) — the same order as the
+// coordinator's production chain.
+func buildClaimAuthMux(cfg AuthConfig) http.Handler {
+	stub := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(ActorFromContext(r.Context())))
+	})
+	return TenantMiddleware(AuthMiddlewareWithConfig(cfg, nil, nil, stub))
+}
+
+func doClaimAuthReq(t *testing.T, h http.Handler, headers map[string]string) (*httptest.ResponseRecorder, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/v1/runs", nil)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec, rec.Body.String()
+}
+
+func TestOIDCTenantClaimBinding(t *testing.T) {
+	f := newFakeIssuer(t, "EdDSA")
+	v, err := NewOIDCValidator(t.Context(), OIDCConfig{
+		Issuer:      f.issuer,
+		Audience:    "chronos-api",
+		TenantClaim: "chronos:tenants",
+	})
+	if err != nil {
+		t.Fatalf("NewOIDCValidator: %v", err)
+	}
+	mux := buildClaimAuthMux(AuthConfig{OIDC: v})
+
+	mint := func(extra map[string]any) string {
+		claims := f.validClaims()
+		for k, val := range extra {
+			claims[k] = val
+		}
+		return f.mint(claims)
+	}
+
+	// Allowed tenant via claim array.
+	rec, actor := doClaimAuthReq(t, mux, map[string]string{
+		"Authorization":    "Bearer " + mint(map[string]any{"chronos:tenants": []string{"acme", "beta"}}),
+		"X-Chronos-Tenant": "acme",
+	})
+	if rec.Code != http.StatusOK || !strings.HasPrefix(actor, "oidc:") {
+		t.Fatalf("allowed tenant: got %d actor=%q", rec.Code, actor)
+	}
+
+	// Tenant outside the claim -> 403.
+	rec, _ = doClaimAuthReq(t, mux, map[string]string{
+		"Authorization":    "Bearer " + mint(map[string]any{"chronos:tenants": []string{"acme"}}),
+		"X-Chronos-Tenant": "victim",
+	})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-tenant claim: got %d, want 403", rec.Code)
+	}
+
+	// Token lacking the claim gets zero tenants — fail closed even for
+	// the resolved default tenant.
+	rec, _ = doClaimAuthReq(t, mux, map[string]string{"Authorization": "Bearer " + mint(nil)})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("claim absent (default tenant): got %d, want 403", rec.Code)
+	}
+
+	// Claim as a single JSON string works too.
+	rec, _ = doClaimAuthReq(t, mux, map[string]string{
+		"Authorization":    "Bearer " + mint(map[string]any{"chronos:tenants": "acme"}),
+		"X-Chronos-Tenant": "acme",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("single-string claim: got %d, want 200", rec.Code)
+	}
+}
+
+func TestMTLSIdentityPassthrough(t *testing.T) {
+	mux := buildClaimAuthMux(AuthConfig{
+		MTLSHeader:        "X-Client-CN",
+		MTLSTenantsHeader: "X-Client-Tenants",
+	})
+
+	// Verified identity authenticates without a bearer token.
+	rec, actor := doClaimAuthReq(t, mux, map[string]string{
+		"X-Client-CN":      "deploy.chronos.corp",
+		"X-Client-Tenants": "acme, beta",
+		"X-Chronos-Tenant": "acme",
+	})
+	if rec.Code != http.StatusOK || actor != "mtls:deploy.chronos.corp" {
+		t.Fatalf("mtls identity: got %d actor=%q", rec.Code, actor)
+	}
+
+	// Cert identity whose allowlist lacks the tenant -> 403.
+	rec, _ = doClaimAuthReq(t, mux, map[string]string{
+		"X-Client-CN":      "deploy.chronos.corp",
+		"X-Client-Tenants": "acme",
+		"X-Chronos-Tenant": "victim",
+	})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("mtls cross-tenant: got %d, want 403", rec.Code)
+	}
+
+	// Tenant header flag configured but proxy didn't assert it -> fail closed.
+	rec, _ = doClaimAuthReq(t, mux, map[string]string{"X-Client-CN": "deploy.chronos.corp"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("mtls missing tenants assertion: got %d, want 403", rec.Code)
+	}
+
+	// No identity header at all -> 401.
+	rec, _ = doClaimAuthReq(t, mux, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no credentials: got %d, want 401", rec.Code)
+	}
+}
